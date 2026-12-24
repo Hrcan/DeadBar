@@ -35,6 +35,7 @@ import kotlin.math.sin
 fun BattleStripSection(
     state: GameState,
     onCollectCrate: (Long) -> Unit,
+    onClaimAirdrop: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleCompact: () -> Unit,
     onToggleSound: () -> Unit,
@@ -193,9 +194,14 @@ fun BattleStripSection(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(state.groundCrates) {
+                    .pointerInput(state.groundCrates, state.activeAirdrop) {
                         detectTapGestures { offset ->
                             val tapNormX = offset.x / size.width.coerceAtLeast(1)
+                            val drop = state.activeAirdrop
+                            if (drop != null && drop.landed && abs(drop.x - tapNormX) < 0.14f) {
+                                onClaimAirdrop()
+                                return@detectTapGestures
+                            }
                             val hit = state.groundCrates.minByOrNull { abs(it.x - tapNormX) }
                             if (hit != null && abs(hit.x - tapNormX) < 0.14f) {
                                 onCollectCrate(hit.id)
@@ -391,9 +397,47 @@ fun BattleStripSection(
                     }
                 }
 
-                // 6. Survivors with ground shadows
+                // 5b. Modded DayZ Airdrop Parachute + Red Flare Smoke!
+                state.activeAirdrop?.let { drop ->
+                    val ax = drop.x * w
+                    val dropPx = spritePx * 0.92f
+                    val crateSize = dropPx * 10f
+                    val ay = if (drop.landed) (groundY - crateSize) else (drop.y * (groundY - crateSize))
+
+                    if (!drop.landed) {
+                        // Parachute canopy + cords
+                        drawArc(
+                            color = Color(0xFFDCE6DF),
+                            startAngle = 180f,
+                            sweepAngle = 180f,
+                            useCenter = true,
+                            topLeft = Offset(ax - crateSize * 0.85f, ay - crateSize * 1.35f),
+                            size = Size(crateSize * 1.7f, crateSize * 1.1f)
+                        )
+                        drawLine(Color(0xAA9AA7A0), Offset(ax - crateSize * 0.65f, ay - crateSize * 0.8f), Offset(ax - crateSize * 0.25f, ay), 1.5f)
+                        drawLine(Color(0xAA9AA7A0), Offset(ax + crateSize * 0.65f, ay - crateSize * 0.8f), Offset(ax + crateSize * 0.25f, ay), 1.5f)
+                    } else {
+                        // Pulsing Mythic/Red flare glow + rising red smoke pixels!
+                        drawCircle(DeadBarColors.BloodRed.copy(alpha = 0.35f * pulse), crateSize * 0.95f, Offset(ax, ay + crateSize * 0.45f))
+                        for (sIdx in 0..5) {
+                            val smokeY = ay - ((drop.flareAge * 40f + sIdx * 18f) % 95f)
+                            val smokeX = ax + sin(drop.flareAge * 3f + sIdx) * 8f
+                            drawRect(
+                                color = DeadBarColors.BloodRed.copy(alpha = (0.65f - sIdx * 0.08f).coerceAtLeast(0.15f)),
+                                topLeft = Offset(smokeX - 4f, smokeY),
+                                size = Size(8f + sIdx, 8f + sIdx)
+                            )
+                        }
+                    }
+                    with(PixelSprites) {
+                        drawMatrix(crateMatrix(), Offset(ax - crateSize / 2f, ay), dropPx, tintFlash = DeadBarColors.Amber)
+                    }
+                }
+
+                // 6. Survivors (supports up to 4 heroes cleanly!) with ground shadows
+                val heroSpacing = if (state.squad.size >= 4) 0.072f else 0.095f
                 state.squad.forEachIndexed { idx, hero ->
-                    val normX = 0.05f + (state.squad.size - 1 - idx) * 0.095f
+                    val normX = 0.03f + (state.squad.size - 1 - idx) * heroSpacing
                     val hx = normX * w
                     val hy = groundY - spriteDrawSize + 6f
 
@@ -572,6 +616,38 @@ fun BattleStripSection(
                     }
                 }
             }
+            // Active Modded DayZ Consumable Buffs (bottom-left of strip)
+            if (state.energyDrinkTimer > 0f || state.morphineTimer > 0f || state.radPillTimer > 0f) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (state.energyDrinkTimer > 0f) {
+                        BuffBadge("⚡${state.energyDrinkTimer.toInt()}s", DeadBarColors.Amber)
+                    }
+                    if (state.morphineTimer > 0f) {
+                        BuffBadge("💉${state.morphineTimer.toInt()}s", DeadBarColors.TacticalCyan)
+                    }
+                    if (state.radPillTimer > 0f) {
+                        BuffBadge("☢${state.radPillTimer.toInt()}s", DeadBarColors.ToxicGreen)
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun BuffBadge(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color(0xCC0D1214))
+            .border(1.dp, color, RoundedCornerShape(5.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+    ) {
+        Text(text, color = color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp)
     }
 }

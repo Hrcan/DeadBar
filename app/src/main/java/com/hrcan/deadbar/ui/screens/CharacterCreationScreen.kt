@@ -68,7 +68,7 @@ fun CharacterCreationScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "DEADBAR // v0.4 ALPHA",
+                text = "DEADBAR // v0.5 ALPHA",
                 color = DeadBarColors.Amber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -77,7 +77,7 @@ fun CharacterCreationScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Salgın sonrası zombi şeridi • 16-bit Idle Hayatta Kalma",
+                text = "Modlu DayZ Zombi Şeridi • 8 Sınıf • 4 Kişilik Ekip",
                 color = DeadBarColors.TextSecondary,
                 fontSize = 12.sp
             )
@@ -159,47 +159,49 @@ fun CharacterCreationScreen(
             }
         }
 
-        // Class Selection Grid
+        // Class Selection 2x4 Grid (8 Modded DayZ Classes!)
         Text(
-            text = "BAŞLANGIÇ KARAKTERİNİ SEÇ",
+            text = "BAŞLANGIÇ KARAKTERİNİ SEÇ (8 SINIF)",
             color = DeadBarColors.TextSecondary,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HeroClass.entries.forEach { cls ->
-                val isSel = cls == selectedClass
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSel) DeadBarColors.BgCardElevated else DeadBarColors.BgCard)
-                        .border(
-                            width = if (isSel) 2.dp else 1.dp,
-                            color = if (isSel) cls.accentColor else DeadBarColors.BorderMuted,
-                            shape = RoundedCornerShape(10.dp)
+        HeroClass.entries.chunked(4).forEach { rowClasses ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowClasses.forEach { cls ->
+                    val isSel = cls == selectedClass
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSel) DeadBarColors.BgCardElevated else DeadBarColors.BgCard)
+                            .border(
+                                width = if (isSel) 2.dp else 1.dp,
+                                color = if (isSel) cls.accentColor else DeadBarColors.BorderMuted,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { selectedClass = cls }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        PixelSpriteCanvas(
+                            matrix = PixelSprites.heroMatrix(cls, animFrame),
+                            modifier = Modifier.size(44.dp)
                         )
-                        .clickable { selectedClass = cls }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    PixelSpriteCanvas(
-                        matrix = PixelSprites.heroMatrix(cls, animFrame),
-                        modifier = Modifier.size(46.dp)
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = cls.titleTr,
-                        color = if (isSel) cls.accentColor else DeadBarColors.TextPrimary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
-                    )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = cls.titleTr,
+                            color = if (isSel) cls.accentColor else DeadBarColors.TextPrimary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.hrcan.deadbar.model.EnemyKind
 import com.hrcan.deadbar.model.HeroClass
+import com.hrcan.deadbar.model.ItemSlot
 import com.hrcan.deadbar.model.SquadEmblem
 
 /**
@@ -411,6 +412,267 @@ object PixelSprites {
         "...YYYY..."
     )
 
+    // 16x16 NBC Specialist (Yellow Hazmat + Gas Mask + Green Filter)
+    private val nbcFrame0 = listOf(
+        "....YYYYYYYY....",
+        "...YYYYYYYYYY...",
+        "...YKKCCKKCCY...",
+        "...YKKKKKKKKY...",
+        "....YKLLKKYY....",
+        "...YYYYYYYYYY...",
+        "..YYYyyyyYYYYY..",
+        "..YYYYYYYYYYMMm.",
+        "..KYYYYYYYYKMMMK",
+        "...KYYYYYYK..m..",
+        "....KyyyyK......",
+        "....Kyy.yyK.....",
+        "....Kyy.yyK.....",
+        "...KKK...KKK....",
+        "................",
+        "................"
+    )
+    private val nbcFrame1 = listOf(
+        "................",
+        "....YYYYYYYY....",
+        "...YYYYYYYYYY...",
+        "...YKKCCKKCCY...",
+        "...YKKKKKKKKY...",
+        "....YKLLKKYY....",
+        "...YYYYYYYYYY...",
+        "..YYYyyyyYYYYY..",
+        "..YYYYYYYYYYMMm.",
+        "..KYYYYYYYYKMMMK",
+        "...KYYYYYYK..m..",
+        "....KyyyyK......",
+        "...Kyy...yyK....",
+        "..KKK.....KKK...",
+        "................",
+        "................"
+    )
+
+    // 16x16 Chernarus Bandit (Black Balaclava + Dark Hood + AK-74U)
+    private val banditFrame0 = listOf(
+        "....dddddddd....",
+        "...ddKKKKKKdd...",
+        "...dKKSKKSSKd...",
+        "...dKKKKKKKKd...",
+        "....dKRRRRKd....",
+        "...dddddddddd...",
+        "..dddDDDDDDddd..",
+        "..ddDDDDDDDDMMm.",
+        "..KSDDDDDDKBMMMK",
+        "...KDDDDDDK..m..",
+        "....KddddK......",
+        "....Kdd.ddK.....",
+        "....Kdd.ddK.....",
+        "...KKK...KKK....",
+        "................",
+        "................"
+    )
+    private val banditFrame1 = listOf(
+        "................",
+        "....dddddddd....",
+        "...ddKKKKKKdd...",
+        "...dKKSKKSSKd...",
+        "...dKKKKKKKKd...",
+        "....dKRRRRKd....",
+        "...dddddddddd...",
+        "..dddDDDDDDddd..",
+        "..ddDDDDDDDDMMm.",
+        "..KSDDDDDDKBMMMK",
+        "...KDDDDDDK..m..",
+        "....KddddK......",
+        "...Kdd...ddK....",
+        "..KKK.....KKK...",
+        "................",
+        "................"
+    )
+
+    // 16x16 Spec-Ops (Quad-NVG glowing green 4-lens helmet + Black Tactical Armor + HK416)
+    private val specOpsFrame0 = listOf(
+        "....KKKKKKKK....",
+        "...KLLLLLLLLK...",
+        "...KLKLKLKLKK...",
+        "...KKKKKKKKKK...",
+        "....KmmKKmmK....",
+        "...KKmmmmmmKK...",
+        "..KKmmKmmKmmKK..",
+        "..KKmmmmmmmmMMm.",
+        "..KmKmmmmmmKMMMK",
+        "...KmmmmmmK..m..",
+        "....KKKKKK......",
+        "....KKK.KKK.....",
+        "....KKK.KKK.....",
+        "...KKK...KKK....",
+        "................",
+        "................"
+    )
+    private val specOpsFrame1 = listOf(
+        "................",
+        "....KKKKKKKK....",
+        "...KLLLLLLLLK...",
+        "...KLKLKLKLKK...",
+        "...KKKKKKKKKK...",
+        "....KmmKKmmK....",
+        "...KKmmmmmmKK...",
+        "..KKmmKmmKmmKK..",
+        "..KKmmmmmmmmMMm.",
+        "..KmKmmmmmmKMMMK",
+        "...KmmmmmmK..m..",
+        "....KKKKKK......",
+        "...KKK...KKK....",
+        "..KKK.....KKK...",
+        "................",
+        "................"
+    )
+
+    // 16x16 Forest Hunter (Fur Ushanka Hat + Camo Jacket + Double-Barrel Shotgun)
+    private val hunterFrame0 = listOf(
+        "....BBBBBBBB....",
+        "...BBbBBBBbBB...",
+        "...bKSSSSSSKb...",
+        "...bKSKSSKSKb...",
+        "....KBBBBBBK....",
+        "...BGGGGGGGGB...",
+        "..BGGLGGGGLLGB..",
+        "..BGGGGGGGGGBBMm",
+        "..KSGGGGGGKBBMMK",
+        "...KGGGGGGK..m..",
+        "....KBBBBK......",
+        "....KBB.BBK.....",
+        "....KBB.BBK.....",
+        "...KKK...KKK....",
+        "................",
+        "................"
+    )
+    private val hunterFrame1 = listOf(
+        "................",
+        "....BBBBBBBB....",
+        "...BBbBBBBbBB...",
+        "...bKSSSSSSKb...",
+        "...bKSKSSKSKb...",
+        "....KBBBBBBK....",
+        "...BGGGGGGGGB...",
+        "..BGGLGGGGLLGB..",
+        "..BGGGGGGGGGBBMm",
+        "..KSGGGGGGKBBMMK",
+        "...KGGGGGGK..m..",
+        "....KBBBBK......",
+        "...KBB...BBK....",
+        "..KKK.....KKK...",
+        "................",
+        "................"
+    )
+
+    // 10x10 Grid Inventory Item Icons
+    private val iconWeapon = listOf(
+        "..........",
+        "......MM..",
+        ".....MMMM.",
+        ".BBMMMMMMM",
+        "BBBMMMMm..",
+        "BB..M.m...",
+        "....M.....",
+        "..........",
+        "..........",
+        ".........."
+    )
+    private val iconHelmet = listOf(
+        "..........",
+        "..GGGGGG..",
+        ".GGGGGGGG.",
+        ".GGCCCCGG.",
+        ".GGCCCCGG.",
+        ".GGGGGGGG.",
+        "..GKKKKG..",
+        "..........",
+        "..........",
+        ".........."
+    )
+    private val iconArmor = listOf(
+        "..........",
+        ".GG....GG.",
+        ".GGGGGGGG.",
+        ".GTTTTTTG.",
+        ".GTTKKTTG.",
+        ".GTTTTTTG.",
+        ".GGGGGGGG.",
+        "..GGGGGG..",
+        "..........",
+        ".........."
+    )
+    private val iconGloves = listOf(
+        "..........",
+        "..B.B.B...",
+        ".BBBBBBB..",
+        ".BTTTTTB..",
+        ".BBBBBBB..",
+        "..BBBBB...",
+        "..KKKKK...",
+        "..........",
+        "..........",
+        ".........."
+    )
+    private val iconBoots = listOf(
+        "..........",
+        "...BBB....",
+        "...BBB....",
+        "...BBB....",
+        "...BBBB...",
+        "..BBBBBB..",
+        "..BBBBBBB.",
+        "..KKKKKKK.",
+        "..........",
+        ".........."
+    )
+    private val iconAmulet = listOf(
+        "....YY....",
+        "...Y..Y...",
+        "..Y....Y..",
+        "...Y..Y...",
+        "...MMMM...",
+        "...MYYM...",
+        "...MYYM...",
+        "...MMMM...",
+        "..........",
+        ".........."
+    )
+    private val iconRing = listOf(
+        "..........",
+        "....RR....",
+        "...RRRR...",
+        "..YYRRYY..",
+        ".YY....YY.",
+        ".YY....YY.",
+        "..YY..YY..",
+        "...YYYY...",
+        "..........",
+        ".........."
+    )
+    private val iconCharm = listOf(
+        "..........",
+        "...KKKK...",
+        "..KCCCCK..",
+        ".KCWWWWCK.",
+        ".KCWRRWCK.",
+        ".KCWWWWCK.",
+        "..KCCCCK..",
+        "...KKKK...",
+        "..........",
+        ".........."
+    )
+
+    fun itemIconMatrix(slot: ItemSlot): List<String> = when (slot) {
+        ItemSlot.WEAPON -> iconWeapon
+        ItemSlot.HELMET -> iconHelmet
+        ItemSlot.ARMOR -> iconArmor
+        ItemSlot.GLOVES -> iconGloves
+        ItemSlot.BOOTS -> iconBoots
+        ItemSlot.AMULET -> iconAmulet
+        ItemSlot.RING -> iconRing
+        ItemSlot.CHARM -> iconCharm
+    }
+
     fun heroMatrix(heroClass: HeroClass, frame: Int): List<String> {
         val f = frame % 2
         return when (heroClass) {
@@ -418,6 +680,10 @@ object PixelSprites {
             HeroClass.SNIPER -> if (f == 0) sniperFrame0 else sniperFrame1
             HeroClass.MEDIC -> if (f == 0) medicFrame0 else medicFrame1
             HeroClass.ENGINEER -> if (f == 0) engineerFrame0 else engineerFrame1
+            HeroClass.NBC_SPEC -> if (f == 0) nbcFrame0 else nbcFrame1
+            HeroClass.BANDIT -> if (f == 0) banditFrame0 else banditFrame1
+            HeroClass.SPEC_OPS -> if (f == 0) specOpsFrame0 else specOpsFrame1
+            HeroClass.HUNTER -> if (f == 0) hunterFrame0 else hunterFrame1
         }
     }
 

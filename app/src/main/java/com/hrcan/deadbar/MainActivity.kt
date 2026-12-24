@@ -195,6 +195,7 @@ private fun DeadBarApp(
             BattleStripSection(
                 state = state,
                 onCollectCrate = { vm.collectGroundCrate(it) },
+                onClaimAirdrop = { vm.claimAirdrop() },
                 onCycleSpeed = { vm.cycleGameSpeed() },
                 onToggleCompact = { vm.toggleCompactStrip() },
                 onToggleSound = { vm.toggleSound() },

@@ -75,7 +75,7 @@ fun MainMenuScreen(
                 letterSpacing = 5.sp
             )
             Text(
-                text = "16-BIT DAYZ ZOMBİ HAYATTA KALMA • v0.4",
+                text = "MODLU DAYZ 16-BIT HAYATTA KALMA • v0.5",
                 color = DeadBarColors.TextSecondary,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,

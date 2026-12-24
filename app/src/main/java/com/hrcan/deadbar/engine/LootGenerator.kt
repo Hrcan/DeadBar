@@ -11,17 +11,17 @@ object LootGenerator {
     private val namesBySlot: Map<ItemSlot, Map<ItemRarity, List<String>>> = mapOf(
         ItemSlot.WEAPON to mapOf(
             ItemRarity.COMMON to listOf("Paslı Makarov", "Eski Çift Namlu", "Kırık Balta", "Sivri Levye"),
-            ItemRarity.UNCOMMON to listOf("Mosin Nagant", "MP5-K", "Av Tüfeği BK-133", "Taktik Bıçak"),
-            ItemRarity.RARE to listOf("AK-74M", "M4A1 Karabin", "SKS Taktik", "UMP-45 Susturuculu"),
-            ItemRarity.LEGENDARY to listOf("SVD Dragunov", "AS VAL", "M249 Hafif Makineli", "VSD Nişancı"),
-            ItemRarity.MYTHIC to listOf("Prototip Gauss", "Chernarus Kıyameti", "Karanlık M4-X", "Kızıl Dragunov")
+            ItemRarity.UNCOMMON to listOf("Mosin Nagant", "MP5-K", "Av Tüfeği BK-133", "AK-74U"),
+            ItemRarity.RARE to listOf("AK-74M", "M4A1 Karabin", "HK416 Taktik", "UMP-45 Susturuculu"),
+            ItemRarity.LEGENDARY to listOf("SVD Dragunov", "AS VAL", "M249 SAW", "PKM Ağır Makineli"),
+            ItemRarity.MYTHIC to listOf("Barrett .50 Cal", "CheyTac M200", "Prototip Gauss", "Karanlık HK416-X")
         ),
         ItemSlot.HELMET to mapOf(
             ItemRarity.COMMON to listOf("Eski Bere", "İşçi Bareti", "Bisiklet Kaskı"),
-            ItemRarity.UNCOMMON to listOf("Polis Şapkası", "Avcı Başlığı", "Hafif Çelik Miğfer"),
+            ItemRarity.UNCOMMON to listOf("Polis Şapkası", "Avcı Şapkası", "Hafif Çelik Miğfer"),
             ItemRarity.RARE to listOf("Askeri Miğfer", "Ghillie Başlık", "Taktik Vizör Kask"),
-            ItemRarity.LEGENDARY to listOf("Spetsnaz Altyn Kask", "Gece Görüş Kaskı", "Ağır Balistik Başlık"),
-            ItemRarity.MYTHIC to listOf("Titan Karantina Başlığı", "Kıyamet Vizörü", "Exo-Başlık X1")
+            ItemRarity.LEGENDARY to listOf("Spetsnaz Altyn Kask", "Quad-NVG Gece Görüş", "Ağır Juggernaut Kaskı"),
+            ItemRarity.MYTHIC to listOf("Termal Quad-NVG", "Titan Karantina Başlığı", "Kıyamet Altyn X1")
         ),
         ItemSlot.ARMOR to mapOf(
             ItemRarity.COMMON to listOf("Yırtık Mont", "İşçi Yeleği", "Eski Yağmurluk", "Deri Ceket"),

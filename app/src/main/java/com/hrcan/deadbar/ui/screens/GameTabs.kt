@@ -24,7 +24,7 @@ import com.hrcan.deadbar.ui.sprites.PixelSpriteCanvas
 import com.hrcan.deadbar.ui.sprites.PixelSprites
 import com.hrcan.deadbar.ui.theme.DeadBarColors
 
-// ======================== 1. SQUAD TAB ========================
+// ======================== 1. SQUAD TAB (UP TO 4 HEROES / 8 CLASSES) ========================
 @Composable
 fun SquadTab(
     state: GameState,
@@ -65,8 +65,8 @@ fun SquadTab(
                     ) {
                         Text("+ ÜYE AL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
-                } else if (state.maxSquadSlots < 3) {
-                    Text("Yeni slot: Yetenek sekmesi", color = DeadBarColors.TextDim, fontSize = 11.sp)
+                } else if (state.maxSquadSlots < 4) {
+                    Text("4. slot: Yetenek sekmesi", color = DeadBarColors.TextDim, fontSize = 11.sp)
                 }
             }
         }
@@ -107,9 +107,9 @@ private fun HeroCard(
     onSpendStat: (String, Int) -> Unit,
     onUpgradeSkill: (Int) -> Unit
 ) {
-    val maxHp = hero.maxHp(items, state.combatBonusPct)
-    val atk = hero.atk(items, state.combatBonusPct)
-    val armor = hero.armor(items)
+    val maxHp = hero.maxHp(items, state.combatBonusPct, state.morphineTimer > 0f)
+    val atk = hero.atk(items, state.combatBonusPct, state.radPillTimer > 0f)
+    val armor = hero.armor(items, state.morphineTimer > 0f)
     val crit = hero.critChance(items, state.critBonusPct)
     var spendMode by remember { mutableIntStateOf(1) }
 
@@ -135,23 +135,11 @@ private fun HeroCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = hero.name,
-                            color = DeadBarColors.TextPrimary,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
+                        Text(hero.name, color = DeadBarColors.TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Sv.${hero.level}", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        if (isFrontline) {
-                            Text("ÖN SAF", color = DeadBarColors.TacticalCyan, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-                        }
+                        if (isFrontline) Text("ÖN SAF", color = DeadBarColors.TacticalCyan, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
                     }
-                    Text(
-                        text = "${hero.heroClass.titleTr} • ${hero.equipped.size}/8 Ekipman",
-                        color = hero.heroClass.accentColor,
-                        fontSize = 11.sp
-                    )
+                    Text("${hero.heroClass.titleTr} • ${hero.equipped.size}/8 Ekipman", color = hero.heroClass.accentColor, fontSize = 11.sp)
                     Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
@@ -196,11 +184,7 @@ private fun HeroCard(
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("+${hero.statPoints} Stat Puanı", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(1 to "x1", 5 to "x5", 999 to "HEPSİ").forEach { (amt, lbl) ->
@@ -227,7 +211,6 @@ private fun HeroCard(
                 }
             }
 
-            // Skills upgrade row
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val s1Cost = (hero.skill1Level * 65).toLong()
                 SkillButton(
@@ -273,13 +256,7 @@ private fun SmallActionChip(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SkillButton(
-    title: String,
-    costText: String,
-    enabled: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
+private fun SkillButton(title: String, costText: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -298,34 +275,36 @@ private fun SkillButton(
 @Composable
 private fun RecruitHeroDialog(onDismiss: () -> Unit, onRecruit: (String, HeroClass) -> Unit) {
     var name by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(HeroClass.SNIPER) }
+    var selected by remember { mutableStateOf(HeroClass.SPEC_OPS) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DeadBarColors.BgCard,
-        title = { Text("Yeni Hayatta Kalan Al", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
+        title = { Text("Yeni Hayatta Kalan Al (8 Sınıf)", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { if (it.length <= 16) name = it }, label = { Text("Karakter Adı (Opsiyonel)") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HeroClass.entries.forEach { cls ->
-                        val isSel = cls == selected
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSel) DeadBarColors.BgCardElevated else DeadBarColors.BgSurface)
-                                .border(1.5.dp, if (isSel) cls.accentColor else DeadBarColors.BorderMuted, RoundedCornerShape(8.dp))
-                                .clickable { selected = cls }
-                                .padding(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            PixelSpriteCanvas(PixelSprites.heroMatrix(cls, 0), Modifier.size(36.dp))
-                            Text(cls.titleTr, color = if (isSel) cls.accentColor else DeadBarColors.TextSecondary, fontSize = 9.sp, maxLines = 1)
+                HeroClass.entries.chunked(4).forEach { rowClasses ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowClasses.forEach { cls ->
+                            val isSel = cls == selected
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSel) DeadBarColors.BgCardElevated else DeadBarColors.BgSurface)
+                                    .border(1.5.dp, if (isSel) cls.accentColor else DeadBarColors.BorderMuted, RoundedCornerShape(8.dp))
+                                    .clickable { selected = cls }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                PixelSpriteCanvas(PixelSprites.heroMatrix(cls, 0), Modifier.size(34.dp))
+                                Text(cls.titleTr, color = if (isSel) cls.accentColor else DeadBarColors.TextSecondary, fontSize = 8.sp, maxLines = 1)
+                            }
                         }
                     }
                 }
-                Text(selected.loreTr, color = DeadBarColors.TextSecondary, fontSize = 12.sp)
+                Text("${selected.titleTr} (${selected.roleTr}): ${selected.loreTr}", color = DeadBarColors.TextSecondary, fontSize = 11.sp)
             }
         },
         confirmButton = {
@@ -337,20 +316,19 @@ private fun RecruitHeroDialog(onDismiss: () -> Unit, onRecruit: (String, HeroCla
     )
 }
 
-// ======================== 2. INVENTORY TAB (200 SLOTS / 4 PAGES + CATEGORIES) ========================
+// ======================== 2. TACTICAL 5-COLUMN GRID INVENTORY (200 SLOTS / 4 PAGES) ========================
 @Composable
 fun InventoryTab(state: GameState, vm: GameViewModel) {
     val itemsById = state.itemMap()
     val equippedIds = state.equippedItemIds()
     val ownerByItemId = remember(state.squad) {
         buildMap {
-            state.squad.forEach { h ->
-                h.equipped.values.forEach { id -> put(id, h.name) }
-            }
+            state.squad.forEach { h -> h.equipped.values.forEach { id -> put(id, h.name) } }
         }
     }
     var selectedCategory by remember { mutableStateOf(ItemCategory.ALL) }
     var currentPage by remember { mutableIntStateOf(0) }
+    var inspectedItem by remember { mutableStateOf<GearItem?>(null) }
     var equipTargetItem by remember { mutableStateOf<GearItem?>(null) }
 
     val filtered = remember(state.inventory, selectedCategory) {
@@ -360,10 +338,11 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
     val totalPages = ((filtered.size - 1).coerceAtLeast(0) / GameState.ITEMS_PER_PAGE) + 1
     val safePage = currentPage.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
     val pageItems = filtered.drop(safePage * GameState.ITEMS_PER_PAGE).take(GameState.ITEMS_PER_PAGE)
+    val gridRows = remember(pageItems) { pageItems.chunked(5) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Supply Crates Banner
@@ -374,18 +353,10 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("📦 İKMAL SANDIKLARI: ${state.pendingCrates}", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(
-                            text = if (state.autoOpenCrates) "Otomatik Sandık açık — düşenler direkt depoya gelir." else "Sandıkları aç ve 8 slota ekipman topla.",
-                            color = DeadBarColors.TextSecondary,
-                            fontSize = 11.sp
-                        )
+                        Text(if (state.autoOpenCrates) "Otomatik Sandık açık — düşenler direkt ızgaraya gelir." else "Sandıkları aç ve DayZ çantanı doldur.", color = DeadBarColors.TextSecondary, fontSize = 10.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
@@ -404,21 +375,11 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
             }
         }
 
-        // Actions & Capacity row
+        // Actions, Category Tabs & Pagination
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "DEPO (${state.inventory.size}/${GameState.MAX_INVENTORY_SIZE})",
-                        color = DeadBarColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("DAYZ DEPO (${state.inventory.size}/${GameState.MAX_INVENTORY_SIZE})", color = DeadBarColors.TextSecondary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(
                             modifier = Modifier
@@ -427,9 +388,7 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                                 .border(1.dp, DeadBarColors.ToxicGreen, RoundedCornerShape(6.dp))
                                 .clickable { vm.autoEquipBest() }
                                 .padding(horizontal = 7.dp, vertical = 4.dp)
-                        ) {
-                            Text("Oto-Kuşan", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        }
+                        ) { Text("Oto-Kuşan", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
                         SmallActionChip(
                             text = when (state.autoScrapRarity) {
                                 null -> "Oto: Kapalı"
@@ -449,7 +408,7 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                 }
 
                 // Category Filter Tabs
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     ItemCategory.entries.forEach { cat ->
                         val active = cat == selectedCategory
                         Box(
@@ -458,31 +417,15 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(if (active) DeadBarColors.Amber else DeadBarColors.BgCard)
                                 .border(1.dp, if (active) DeadBarColors.Amber else DeadBarColors.BorderMuted, RoundedCornerShape(7.dp))
-                                .clickable {
-                                    selectedCategory = cat
-                                    currentPage = 0
-                                }
-                                .padding(vertical = 6.dp),
+                                .clickable { selectedCategory = cat; currentPage = 0 }
+                                .padding(vertical = 5.dp),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = cat.titleTr,
-                                color = if (active) Color.Black else DeadBarColors.TextSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
-                            )
-                        }
+                        ) { Text(cat.titleTr, color = if (active) Color.Black else DeadBarColors.TextSecondary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
                     }
                 }
 
-                // Pagination Bar (Sayfa 1/4 .. 4/4)
                 if (totalPages > 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         for (p in 0 until totalPages) {
                             val active = p == safePage
                             Box(
@@ -492,82 +435,139 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                                     .background(if (active) DeadBarColors.Amber else DeadBarColors.BgCardElevated)
                                     .clickable { currentPage = p }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "Sayfa ${p + 1}",
-                                    color = if (active) Color.Black else DeadBarColors.TextSecondary,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
-                                )
-                            }
+                            ) { Text("Sayfa ${p + 1}", color = if (active) Color.Black else DeadBarColors.TextSecondary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
                         }
                     }
                 }
             }
         }
 
-        if (pageItems.isEmpty()) {
+        if (gridRows.isEmpty()) {
             item {
                 Text("Bu kategoride eşya yok.", color = DeadBarColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 20.dp))
             }
         }
 
-        items(pageItems, key = { it.id }) { item ->
-            val isEquipped = item.id in equippedIds
-            val ownerName = ownerByItemId[item.id]
-            Card(
-                colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
-                border = BorderStroke(1.dp, item.rarity.color.copy(alpha = if (isEquipped) 0.9f else 0.45f)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+        // 5-Column DayZ Grid Rows
+        items(gridRows) { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${if (item.locked) "🔒 " else ""}${item.name}${if (item.upgradeLevel > 0) " +${item.upgradeLevel}" else ""}",
-                                color = item.rarity.color,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            if (ownerName != null) {
-                                Text("• $ownerName", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-                            }
-                        }
-                        Text(
-                            text = "${item.rarity.titleTr} ${item.slot.titleTr}${item.weaponMod?.let { " [${it.titleTr}]" } ?: ""} • ${formatGearStats(item)}",
-                            color = DeadBarColors.TextSecondary,
-                            fontSize = 10.sp
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        SmallActionChip(if (item.locked) "🔓" else "🔒") { vm.toggleLockItem(item.id) }
-                        SmallActionChip("Kuşan") {
-                            if (state.squad.size == 1) vm.equipItem(state.squad.first().id, item.id)
-                            else equipTargetItem = item
-                        }
-                        if (!isEquipped && !item.locked) {
-                            SmallActionChip("+${item.scrapRefund}H") { vm.scrapItem(item.id) }
-                        }
-                    }
+                rowItems.forEach { item ->
+                    val isEquipped = item.id in equippedIds
+                    GridItemCell(
+                        item = item,
+                        isEquipped = isEquipped,
+                        modifier = Modifier.weight(1f),
+                        onClick = { inspectedItem = item }
+                    )
+                }
+                // Fill trailing empty slots so grid stays aligned
+                repeat(5 - rowItems.size) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.92f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0E1315))
+                            .border(1.dp, DeadBarColors.BorderMuted.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                    )
                 }
             }
         }
     }
 
+    // Tactical Item Inspector Modal when tapping any grid square
+    inspectedItem?.let { raw ->
+        val item = state.inventory.find { it.id == raw.id }
+        if (item == null) {
+            inspectedItem = null
+        } else {
+            val isEquipped = item.id in equippedIds
+            val ownerName = ownerByItemId[item.id]
+            AlertDialog(
+                onDismissRequest = { inspectedItem = null },
+                containerColor = DeadBarColors.BgCard,
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0E1416))
+                                .border(1.5.dp, item.rarity.color, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PixelSpriteCanvas(PixelSprites.itemIconMatrix(item.slot), Modifier.size(34.dp))
+                        }
+                        Column {
+                            Text(
+                                text = "${item.name}${if (item.upgradeLevel > 0) " +${item.upgradeLevel}" else ""}",
+                                color = item.rarity.color,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text("${item.rarity.titleTr} ${item.slot.titleTr}", color = DeadBarColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(formatGearStats(item), color = DeadBarColors.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        if (item.weaponMod != null) {
+                            Text("Mod: ${item.weaponMod.titleTr} (${item.weaponMod.bonusDesc})", color = DeadBarColors.TacticalCyan, fontSize = 11.sp)
+                        }
+                        if (ownerName != null) {
+                            Text("✓ Kuşanıldı: $ownerName", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(
+                                onClick = {
+                                    inspectedItem = null
+                                    if (state.squad.size == 1) vm.equipItem(state.squad.first().id, item.id)
+                                    else equipTargetItem = item
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.Amber, contentColor = Color.Black),
+                                contentPadding = PaddingValues(vertical = 8.dp)
+                            ) { Text("KUŞAN", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+
+                            OutlinedButton(
+                                onClick = { vm.toggleLockItem(item.id) },
+                                border = BorderStroke(1.dp, DeadBarColors.BorderHighlight),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) { Text(if (item.locked) "🔓 Aç" else "🔒 Kilitle", color = DeadBarColors.TextPrimary, fontSize = 11.sp) }
+
+                            if (!isEquipped && !item.locked) {
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.scrapItem(item.id)
+                                        inspectedItem = null
+                                    },
+                                    border = BorderStroke(1.dp, DeadBarColors.BloodRed),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                ) { Text("+${item.scrapRefund}H", color = DeadBarColors.BloodRed, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { inspectedItem = null }) { Text("Kapat", color = DeadBarColors.TextSecondary) } }
+            )
+        }
+    }
+
+    // Hero Selection + Stat Comparison Dialog
     equipTargetItem?.let { item ->
         AlertDialog(
             onDismissRequest = { equipTargetItem = null },
             containerColor = DeadBarColors.BgCard,
             title = {
                 Column {
-                    Text("${item.name}${if (item.upgradeLevel > 0) " +${item.upgradeLevel}" else ""}", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${item.name}${if (item.upgradeLevel > 0) " +${item.upgradeLevel}" else ""}", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("${item.rarity.titleTr} ${item.slot.titleTr} • ${formatGearStats(item)}", color = DeadBarColors.TextSecondary, fontSize = 11.sp)
                 }
             },
@@ -621,7 +621,81 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
     }
 }
 
-// ======================== 3. WORKBENCH TAB (SYNTHESIZE + UPGRADE + WEAPON MODS) ========================
+@Composable
+private fun GridItemCell(
+    item: GearItem,
+    isEquipped: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(0.92f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isEquipped) item.rarity.color.copy(alpha = 0.14f) else DeadBarColors.BgCard)
+            .border(
+                width = if (isEquipped) 1.8.dp else 1.dp,
+                color = item.rarity.color.copy(alpha = if (isEquipped) 0.95f else 0.55f),
+                shape = RoundedCornerShape(8.dp)
+            )
+            .clickable { onClick() }
+            .padding(4.dp)
+    ) {
+        // Center 16-bit Pixel Icon
+        PixelSpriteCanvas(
+            matrix = PixelSprites.itemIconMatrix(item.slot),
+            modifier = Modifier
+                .size(34.dp)
+                .align(Alignment.Center)
+        )
+
+        // Top-left: Equipped 'E' or Lock
+        if (isEquipped || item.locked) {
+            Text(
+                text = if (item.locked) "🔒" else "E",
+                color = DeadBarColors.ToxicGreen,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+        }
+
+        // Top-right: Upgrade level (+10)
+        if (item.upgradeLevel > 0) {
+            Text(
+                text = "+${item.upgradeLevel}",
+                color = DeadBarColors.Amber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+
+        // Bottom-left: Short slot name
+        Text(
+            text = item.slot.shortTr,
+            color = item.rarity.color,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 8.sp,
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart)
+        )
+
+        // Bottom-right: Mod indicator dot
+        if (item.weaponMod != null) {
+            Text(
+                text = "●",
+                color = DeadBarColors.TacticalCyan,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+    }
+}
+
+// ======================== 3. WORKBENCH + BLACK MARKET TRADER TAB ========================
 @Composable
 fun WorkbenchTab(state: GameState, vm: GameViewModel) {
     val equippedIds = state.equippedItemIds()
@@ -632,7 +706,66 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // ---- BLACK MARKET TRADER (MODDED DAYZ SAFE ZONE) ----
         item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("🕶 KARABORSA TÜCCARI (SAFE ZONE)", color = DeadBarColors.RarityMythic, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                SmallActionChip("Yenile (1.5K)") { vm.refreshBlackMarket() }
+            }
+        }
+
+        // Consumable Tactical Buffs (3 min)
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ConsumableBuff.entries.forEach { buff ->
+                    val canBuy = state.scrap >= buff.cost
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(DeadBarColors.BgCardElevated)
+                            .border(1.dp, if (canBuy) DeadBarColors.ToxicGreen.copy(alpha = 0.6f) else DeadBarColors.BorderMuted, RoundedCornerShape(8.dp))
+                            .clickable(enabled = canBuy) { vm.buyConsumableBuff(buff) }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("${buff.icon} ${buff.titleTr}", color = DeadBarColors.TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 1)
+                        Text(buff.descTr, color = DeadBarColors.TextDim, fontSize = 8.sp, maxLines = 1)
+                        Text("${NumFmt.short(buff.cost)} H", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+
+        // Rotating Black Market Gear Offers
+        items(state.blackMarket, key = { it.id }) { offer ->
+            val canBuy = !offer.sold && state.scrap >= offer.cost
+            Card(
+                colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
+                border = BorderStroke(1.dp, offer.item.rarity.color.copy(alpha = if (offer.sold) 0.25f else 0.7f)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${offer.item.name} (${offer.item.slot.titleTr})", color = offer.item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(formatGearStats(offer.item), color = DeadBarColors.TextSecondary, fontSize = 10.sp)
+                    }
+                    Button(
+                        onClick = { vm.buyBlackMarketOffer(offer.id) },
+                        enabled = canBuy,
+                        colors = ButtonDefaults.buttonColors(containerColor = offer.item.rarity.color, contentColor = Color.Black),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(if (offer.sold) "ALINDI" else "${NumFmt.short(offer.cost)}H", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+
+        // ---- SYNTHESIS ----
+        item {
+            Spacer(Modifier.height(4.dp))
             Text("ATÖLYE TEZGAHI — SENTEZ (3 → 1 ÜST NADİRLİK)", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
 
@@ -645,11 +778,7 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("3x ${rarity.titleTr} → 1x ${next.titleTr}", color = next.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text("Uygun eşya: $count / 3", color = if (count >= 3) DeadBarColors.ToxicGreen else DeadBarColors.TextDim, fontSize = 11.sp)
@@ -662,20 +791,29 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) { Text("1x", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
                         if (count >= 6) {
-                            OutlinedButton(
-                                onClick = { vm.synthesizeAll(rarity) },
-                                border = BorderStroke(1.dp, next.color),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) { Text("TÜMÜ (${count / 3}x)", color = next.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+                            OutlinedButton(onClick = { vm.synthesizeAll(rarity) }, border = BorderStroke(1.dp, next.color), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text("TÜMÜ (${count / 3}x)", color = next.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
             }
         }
 
+        // ---- UPGRADE +1 / MAX / ALL MAX & WEAPON MODS ----
         item {
             Spacer(Modifier.height(4.dp))
-            Text("EKİPMAN GELİŞTİRME (+1..+10), REROLL & SİLAH MODU", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("EKİPMAN GELİŞTİRME & SİLAH MODU", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(DeadBarColors.ToxicGreen.copy(alpha = 0.22f))
+                        .border(1.dp, DeadBarColors.ToxicGreen, RoundedCornerShape(6.dp))
+                        .clickable { vm.upgradeAllEquippedMax() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("TÜMÜNÜ MAX YAP", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
+            }
         }
 
         val equippedItems = state.inventory.filter { it.id in equippedIds }
@@ -686,27 +824,20 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${item.name} +${item.upgradeLevel}", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(formatGearStats(item), color = DeadBarColors.TextSecondary, fontSize = 10.sp)
-                            if (item.weaponMod != null) {
-                                Text("Mod: ${item.weaponMod.titleTr} (${item.weaponMod.bonusDesc})", color = DeadBarColors.TacticalCyan, fontSize = 10.sp)
-                            }
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${item.name} +${item.upgradeLevel}", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(formatGearStats(item), color = DeadBarColors.TextSecondary, fontSize = 10.sp)
+                        if (item.weaponMod != null) Text("Mod: ${item.weaponMod.titleTr} (${item.weaponMod.bonusDesc})", color = DeadBarColors.TacticalCyan, fontSize = 10.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (item.upgradeLevel >= 10) SmallActionChip("MAX") {}
+                        else {
+                            SmallActionChip("+1 (${NumFmt.short(item.upgradeCost)}H)") { vm.upgradeItem(item.id) }
+                            SmallActionChip("MAX") { vm.upgradeItemMax(item.id) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            if (item.upgradeLevel >= 10) {
-                                SmallActionChip("MAX") {}
-                            } else {
-                                SmallActionChip("+1 (${NumFmt.short(item.upgradeCost)}H)") { vm.upgradeItem(item.id) }
-                                SmallActionChip("MAX") { vm.upgradeItemMax(item.id) }
-                            }
-                            if (item.slot == ItemSlot.WEAPON) {
-                                SmallActionChip("MOD") { modTargetWeapon = item }
-                            }
-                            SmallActionChip("Zar") { vm.rerollItem(item.id) }
-                        }
+                        if (item.slot == ItemSlot.WEAPON) SmallActionChip("MOD") { modTargetWeapon = item }
+                        SmallActionChip("Zar") { vm.rerollItem(item.id) }
                     }
                 }
             }
@@ -725,10 +856,7 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                     WeaponModType.entries.forEach { mod ->
                         val active = weapon.weaponMod == mod
                         Button(
-                            onClick = {
-                                vm.attachWeaponMod(weapon.id, mod)
-                                modTargetWeapon = null
-                            },
+                            onClick = { vm.attachWeaponMod(weapon.id, mod); modTargetWeapon = null },
                             enabled = !active && state.scrap >= modCost,
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.BgCardElevated)
@@ -762,7 +890,8 @@ fun PerksTab(state: GameState, vm: GameViewModel) {
             val lvl = state.perks[perk] ?: 0
             val isMax = lvl >= perk.maxLevel
             val cost = perk.costForNext(lvl).toLong()
-            val lockedByPrereq = perk == PerkType.SQUAD_SLOT_3 && (state.perks[PerkType.SQUAD_SLOT_2] ?: 0) == 0
+            val lockedByPrereq = (perk == PerkType.SQUAD_SLOT_3 && (state.perks[PerkType.SQUAD_SLOT_2] ?: 0) == 0) ||
+                (perk == PerkType.SQUAD_SLOT_4 && (state.perks[PerkType.SQUAD_SLOT_3] ?: 0) == 0)
             val canAfford = !isMax && !lockedByPrereq && state.scrap >= cost
 
             Card(
@@ -771,11 +900,7 @@ fun PerksTab(state: GameState, vm: GameViewModel) {
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("${perk.titleTr} ($lvl/${perk.maxLevel})", color = if (isMax) DeadBarColors.ToxicGreen else DeadBarColors.TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(perk.descTr, color = DeadBarColors.TextSecondary, fontSize = 11.sp)
@@ -788,16 +913,7 @@ fun PerksTab(state: GameState, vm: GameViewModel) {
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text(
-                            text = when {
-                                isMax -> "AÇIK"
-                                lockedByPrereq -> "🔒"
-                                else -> "${NumFmt.short(cost)} H"
-                            },
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
+                        Text(when { isMax -> "AÇIK"; lockedByPrereq -> "🔒"; else -> "${NumFmt.short(cost)} H" }, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
                 }
             }
@@ -864,7 +980,6 @@ fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
             }
         }
 
-        // Endless Mode Card
         item {
             val endlessUnlocked = state.maxUnlockedZone >= 2 && state.maxUnlockedStage >= 4
             Card(
@@ -887,7 +1002,6 @@ fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
             }
         }
 
-        // Prestige (Helicopter Evacuation) Card
         item {
             val canEvac = vm.canEvacuatePrestige()
             Card(
@@ -898,19 +1012,8 @@ fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
             ) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "🚁 HELİKOPTER TAHLİYESİ (Madalya: ${state.prestigeMedals})",
-                            color = DeadBarColors.ToxicGreen,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = if (canEvac) "Tahliye ol: +1 Madalya (+%50 kalıcı Hasar, Can, Hurda!)"
-                            else "Bölge 5-5 veya Sonsuz #25'te açılır.",
-                            color = DeadBarColors.TextSecondary,
-                            fontSize = 11.sp
-                        )
+                        Text("🚁 HELİKOPTER TAHLİYESİ (Madalya: ${state.prestigeMedals})", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(if (canEvac) "Tahliye ol: +1 Madalya (+%50 kalıcı Hasar, Can, Hurda!)" else "Bölge 5-5 veya Sonsuz #25'te açılır.", color = DeadBarColors.TextSecondary, fontSize = 11.sp)
                     }
                     Button(
                         onClick = { showPrestigeConfirm = true },
@@ -921,15 +1024,12 @@ fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
             }
         }
 
-        // Main Menu Return
         item {
             HorizontalDivider(color = DeadBarColors.BorderMuted, modifier = Modifier.padding(vertical = 4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = onOpenMainMenu,
-                    border = BorderStroke(1.dp, DeadBarColors.BorderHighlight),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text("← Ana Menü (Slotlar)", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+                OutlinedButton(onClick = onOpenMainMenu, border = BorderStroke(1.dp, DeadBarColors.BorderHighlight), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("← Ana Menü (Slotlar)", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
                 Text("Slot ${state.activeSlot + 1} • Otomatik Kayıt", color = DeadBarColors.TextDim, fontSize = 11.sp)
             }
         }
@@ -940,20 +1040,11 @@ fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
             onDismissRequest = { showPrestigeConfirm = false },
             containerColor = DeadBarColors.BgCard,
             title = { Text("🚁 Helikopterle Tahliye Ol?", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Bölgeler ve karakter seviyeleri sıfırlanır; tüm ekipmanların, Yetenek Ağacın ve +1 Tahliye Madalyan (+%50 kalıcı Hasar, Can ve Hurda) korunur!",
-                    color = DeadBarColors.TextSecondary
-                )
-            },
+            text = { Text("Bölgeler ve karakter seviyeleri sıfırlanır; tüm ekipmanların, Yetenek Ağacın ve +1 Tahliye Madalyan (+%50 kalıcı Hasar, Can ve Hurda) korunur!", color = DeadBarColors.TextSecondary) },
             confirmButton = {
-                Button(
-                    onClick = {
-                        showPrestigeConfirm = false
-                        vm.evacuatePrestige()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.ToxicGreen, contentColor = Color.Black)
-                ) { Text("TAHLİYE OL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) }
+                Button(onClick = { showPrestigeConfirm = false; vm.evacuatePrestige() }, colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.ToxicGreen, contentColor = Color.Black)) {
+                    Text("TAHLİYE OL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
             },
             dismissButton = { TextButton(onClick = { showPrestigeConfirm = false }) { Text("Vazgeç", color = DeadBarColors.TextSecondary) } }
         )

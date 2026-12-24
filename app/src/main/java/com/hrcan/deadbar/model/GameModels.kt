@@ -34,15 +34,16 @@ enum class HeroClass(
     val skill2Name: String,
     val skill2Desc: String,
     val skill2Cooldown: Float,
-    val accentColor: Color
+    val accentColor: Color,
+    val isTankRole: Boolean = false
 ) {
     SOLDIER(
-        titleTr = "Asker",
-        roleTr = "Ön Saf Tank",
-        loreTr = "Eski Chernarus piyadesi. Ağır zırhı ve pompalısıyla sürüyü önde tutar.",
-        baseHp = 185,
-        baseAtk = 19,
-        baseArmor = 13,
+        titleTr = "Juggernaut",
+        roleTr = "Ön Saf Ağır Tank",
+        loreTr = "Altyn kasklı ağır zırhlı Chernarus piyadesi. Sürüyü önde tek başına tutar.",
+        baseHp = 200,
+        baseAtk = 20,
+        baseArmor = 15,
         baseCrit = 10,
         attacksPerSec = 1.0f,
         skill1Name = "Taktik Barikat",
@@ -51,30 +52,31 @@ enum class HeroClass(
         skill2Name = "Pompalı Patlaması",
         skill2Desc = "Yakındaki 3 zombiye %180 hasar verir ve geri iter.",
         skill2Cooldown = 6.5f,
-        accentColor = DeadBarColors.Khaki
+        accentColor = DeadBarColors.Khaki,
+        isTankRole = true
     ),
     SNIPER(
-        titleTr = "Keskin Nişancı",
+        titleTr = "Ghillie Nişancı",
         roleTr = "Kritik Hasar (DPS)",
-        loreTr = "Ghillie peleriniyle ormandan avlanır. Tek atışta baş düşmanları indirir.",
+        loreTr = "Tam yapraklı Ghillie kamuflajıyla .50 Cal tüfekten tek atışta baş düşman indirir.",
         baseHp = 115,
-        baseAtk = 31,
+        baseAtk = 33,
         baseArmor = 5,
-        baseCrit = 28,
+        baseCrit = 30,
         attacksPerSec = 1.15f,
         skill1Name = "Kafadan Vuruş",
-        skill1Desc = "En öndeki hedefe garantili 2.6x kritik atış yapar.",
+        skill1Desc = "En öndeki hedefe garantili 2.7x kritik atış yapar.",
         skill1Cooldown = 5.5f,
-        skill2Name = "Delici Mermi",
-        skill2Desc = "Sıradaki tüm zombileri delip %155 hasar vurur.",
+        skill2Name = "Delici .50 Cal",
+        skill2Desc = "Sıradaki tüm zombileri delip %160 hasar vurur.",
         skill2Cooldown = 7.5f,
         accentColor = DeadBarColors.Amber
     ),
     MEDIC(
-        titleTr = "Sıhhiye",
-        roleTr = "İyileştirme & Destek",
-        loreTr = "Saha doktoru. Ekibi ayakta tutar ve adrenalinle saldırı gücünü katlar.",
-        baseHp = 140,
+        titleTr = "Saha Sıhhiyesi",
+        roleTr = "İyileştirme & Buff",
+        loreTr = "Paramedik çantası ve adrenalin iğneleriyle 4 kişilik ekibi hayatta tutar.",
+        baseHp = 145,
         baseAtk = 16,
         baseArmor = 8,
         baseCrit = 12,
@@ -89,20 +91,89 @@ enum class HeroClass(
     ),
     ENGINEER(
         titleTr = "Mühendis",
-        roleTr = "Alan Hasarı & Hurda",
-        loreTr = "Atölye ustası. Molotof ve hurda taretlerle kalabalık dalgaları eritir.",
-        baseHp = 135,
-        baseAtk = 23,
+        roleTr = "Ateş AoE & Hurda",
+        loreTr = "Atölye ustası. Molotof ve otomatik taretlerle kalabalık dalgaları eritir.",
+        baseHp = 138,
+        baseAtk = 24,
         baseArmor = 9,
         baseCrit = 15,
         attacksPerSec = 1.1f,
         skill1Name = "Molotof Kokteyli",
-        skill1Desc = "Tüm düşmanlara %130 ateş hasarı verir ve yakar.",
+        skill1Desc = "Tüm düşmanlara %135 ateş hasarı verir ve yakar.",
         skill1Cooldown = 6.5f,
         skill2Name = "Hurda Taret",
         skill2Desc = "Hızlı taret atışı yapar ve ekstra hurda düşürür.",
         skill2Cooldown = 8.0f,
         accentColor = DeadBarColors.RustOrange
+    ),
+    NBC_SPEC(
+        titleTr = "NBC Uzmanı",
+        roleTr = "Zehir & Karantina Tank",
+        loreTr = "Sarı NBC tulum ve gaz maskesiyle Tisy radyasyonunda bile dimdik yürür.",
+        baseHp = 180,
+        baseAtk = 22,
+        baseArmor = 13,
+        baseCrit = 12,
+        attacksPerSec = 1.05f,
+        skill1Name = "Zehirli Gaz",
+        skill1Desc = "Tüm düşmanları zehirler ve %140 asit hasarı verir.",
+        skill1Cooldown = 6.8f,
+        skill2Name = "Karantina Kalkanı",
+        skill2Desc = "Tüm ekibe 4 sn kalkan ve %15 iyileştirme sağlar.",
+        skill2Cooldown = 9.0f,
+        accentColor = Color(0xFFE8D44D),
+        isTankRole = true
+    ),
+    BANDIT(
+        titleTr = "Haydut",
+        roleTr = "Hız, Can Çalma & Loot",
+        loreTr = "Siyah kar maskeli Chernarus yağmacısı. Susturuculu AK-74U ile hızlı tarar.",
+        baseHp = 125,
+        baseAtk = 26,
+        baseArmor = 6,
+        baseCrit = 22,
+        attacksPerSec = 1.45f,
+        skill1Name = "Yağma Baskını",
+        skill1Desc = "%210 hızlı seri atış yapar ve hasarın %30'unu can çalar.",
+        skill1Cooldown = 5.2f,
+        skill2Name = "Ganimet Kokusu",
+        skill2Desc = "Ekstra Hurda patlaması ve %20 sandık düşürme şansı.",
+        skill2Cooldown = 8.5f,
+        accentColor = DeadBarColors.BloodRed
+    ),
+    SPEC_OPS(
+        titleTr = "Özel Kuvvet",
+        roleTr = "Quad-NVG Komando",
+        loreTr = "4 lensli gece görüş kaskı ve HK416 ile hava desteği çağıran elit komando.",
+        baseHp = 150,
+        baseAtk = 29,
+        baseArmor = 10,
+        baseCrit = 24,
+        attacksPerSec = 1.3f,
+        skill1Name = "Termal Tarama",
+        skill1Desc = "En öndeki 2 hedefe %200 isabetli kritik tarama yapar.",
+        skill1Cooldown = 5.8f,
+        skill2Name = "Hava Desteği",
+        skill2Desc = "Kırmızı fişekle tüm sahaya %190 bombardıman indirir.",
+        skill2Cooldown = 9.2f,
+        accentColor = DeadBarColors.TacticalCyan
+    ),
+    HUNTER(
+        titleTr = "Orman Avcısı",
+        roleTr = "Tuzak & Boss Avcısı",
+        loreTr = "Stary Sobor avcısı. Ayı tuzakları ve ağır saçmasıyla Boss'ların kabusu.",
+        baseHp = 142,
+        baseAtk = 28,
+        baseArmor = 8,
+        baseCrit = 25,
+        attacksPerSec = 1.15f,
+        skill1Name = "Ayı Tuzağı",
+        skill1Desc = "Öndeki zombileri geri iter, %170 hasar verir ve yakar.",
+        skill1Cooldown = 6.0f,
+        skill2Name = "Boss Avı",
+        skill2Desc = "En güçlü hedefe %290 (Boss'a %360) ağır av atışı!",
+        skill2Cooldown = 7.8f,
+        accentColor = Color(0xFF9C7A54)
     )
 }
 
@@ -172,6 +243,32 @@ enum class WeaponModType(
     EXTENDED_MAG("Uzatılmış Şarjör", "+%28 Silah Hasarı")
 }
 
+enum class ConsumableBuff(
+    val titleTr: String,
+    val descTr: String,
+    val icon: String,
+    val cost: Long
+) {
+    ENERGY_DRINK("Enerji İçeceği", "3 dk boyunca +%35 Saldırı Hızı", "⚡", 2500L),
+    MORPHINE("Morfin İğnesi", "3 dk boyunca +%40 Can & Zırh", "💉", 3000L),
+    RAD_PILL("Radyasyon Hapı", "3 dk boyunca +%50 Ekip Hasarı", "☢", 4000L)
+}
+
+data class BlackMarketOffer(
+    val id: String,
+    val item: GearItem,
+    val cost: Long,
+    val sold: Boolean = false
+)
+
+data class AirdropCrate(
+    val id: Long,
+    val x: Float,
+    val y: Float, // 0.0 (top) -> 1.0 (landed on road)
+    val landed: Boolean = false,
+    val flareAge: Float = 0f
+)
+
 data class GearItem(
     val id: String,
     val name: String,
@@ -202,6 +299,9 @@ data class GearItem(
     val powerScore: Int
         get() = effectiveAtk * 4 + effectiveHp / 3 + effectiveArmor * 5 +
             effectiveCrit * 4 + effectiveSpeedPct * 3 + effectiveLifestealPct * 8 + effectiveScrapPct * 2
+
+    val tankScore: Int
+        get() = effectiveHp / 2 + effectiveArmor * 8 + effectiveLifestealPct * 6 + effectiveAtk * 2
 
     val upgradeCost: Int get() = ((upgradeLevel + 1) * 40 * rarity.statMult).toInt()
     val scrapRefund: Int get() = rarity.scrapValue + upgradeLevel * 20
@@ -235,21 +335,24 @@ data class HeroState(
     private fun equippedItems(items: Map<String, GearItem>): List<GearItem> =
         equipped.values.mapNotNull { items[it] }
 
-    fun maxHp(items: Map<String, GearItem>, bonusPct: Float = 0f): Int {
+    fun maxHp(items: Map<String, GearItem>, bonusPct: Float = 0f, morphineActive: Boolean = false): Int {
         val gear = equippedItems(items).sumOf { it.effectiveHp }
         val base = heroClass.baseHp + (level - 1) * 22 + hpPts * 28 + gear
-        return (base * (1f + bonusPct)).toInt()
+        val morph = if (morphineActive) 1.40f else 1f
+        return (base * (1f + bonusPct) * morph).toInt()
     }
 
-    fun atk(items: Map<String, GearItem>, bonusPct: Float = 0f): Int {
+    fun atk(items: Map<String, GearItem>, bonusPct: Float = 0f, radPillActive: Boolean = false): Int {
         val gear = equippedItems(items).sumOf { it.effectiveAtk }
         val base = heroClass.baseAtk + (level - 1) * 4 + atkPts * 5 + gear
-        return (base * (1f + bonusPct)).toInt()
+        val rad = if (radPillActive) 1.50f else 1f
+        return (base * (1f + bonusPct) * rad).toInt()
     }
 
-    fun armor(items: Map<String, GearItem>): Int {
+    fun armor(items: Map<String, GearItem>, morphineActive: Boolean = false): Int {
         val gear = equippedItems(items).sumOf { it.effectiveArmor }
-        return heroClass.baseArmor + (level - 1) * 1 + armorPts * 3 + gear
+        val base = heroClass.baseArmor + (level - 1) * 1 + armorPts * 3 + gear
+        return if (morphineActive) (base * 1.40f).toInt() else base
     }
 
     fun critChance(items: Map<String, GearItem>, perkCritBonus: Int = 0): Int {
@@ -257,8 +360,8 @@ data class HeroState(
         return (heroClass.baseCrit + critPts * 3 + gear + perkCritBonus).coerceAtMost(90)
     }
 
-    fun attackSpeedMult(items: Map<String, GearItem>): Float {
-        val pct = equippedItems(items).sumOf { it.effectiveSpeedPct }
+    fun attackSpeedMult(items: Map<String, GearItem>, energyDrinkActive: Boolean = false): Float {
+        val pct = equippedItems(items).sumOf { it.effectiveSpeedPct } + (if (energyDrinkActive) 35 else 0)
         return 1f + pct / 100f
     }
 
@@ -337,7 +440,8 @@ enum class PerkType(
     val costStep: Int
 ) {
     SQUAD_SLOT_2("2. Ekip Slotu", "Ekibine 2. hayatta kalanı almanı sağlar.", 1, 140, 0),
-    SQUAD_SLOT_3("3. Ekip Slotu", "Tam 3 kişilik tam teşekküllü ekip kur.", 1, 850, 0),
+    SQUAD_SLOT_3("3. Ekip Slotu", "3 kişilik ekip kur.", 1, 850, 0),
+    SQUAD_SLOT_4("4. Ekip Slotu", "Tam 4 kişilik Modlu DayZ ekibi kur!", 1, 2400, 0),
     SKILL_SLOT_2("2. Aktif Yetenek", "Tüm kahramanların 2. özel yeteneğini açar.", 1, 360, 0),
     AUTO_OPEN_CRATES("Otomatik Sandık", "Yere düşen sandıkları otomatik toplar ve açar.", 1, 260, 0),
     SPEED_UNLOCK("Hız Kontrolü", "Sv1: 2x Hız, Sv2: 3x Hız modunu açar.", 2, 180, 480),
@@ -362,63 +466,18 @@ data class ZoneInfo(
 
 object Zones {
     val all = listOf(
-        ZoneInfo(
-            zoneIndex = 0,
-            nameTr = "Bölge 1: Kıyı Kasabası",
-            subtitleTr = "Elektro — Sisli sahil şeridi ve terk edilmiş bloklar",
-            bossNameTr = "Elektro Kasabı",
-            skyTop = Color(0xFF15222B),
-            skyBottom = Color(0xFF2D434D),
-            groundColor = Color(0xFF282E2B),
-            accentFog = Color(0x2ADCE6E0)
-        ),
-        ZoneInfo(
-            zoneIndex = 1,
-            nameTr = "Bölge 2: Karanlık Orman",
-            subtitleTr = "Stary Sobor — Çam ormanları ve karantina noktası",
-            bossNameTr = "Orman Dehşeti",
-            skyTop = Color(0xFF0E1B14),
-            skyBottom = Color(0xFF1F3827),
-            groundColor = Color(0xFF212B1E),
-            accentFog = Color(0x2A78B88A)
-        ),
-        ZoneInfo(
-            zoneIndex = 2,
-            nameTr = "Bölge 3: Askeri Havaalanı",
-            subtitleTr = "NWAF — Radar kulesi, bunker ve zırhlı sürüler",
-            bossNameTr = "Zırhlı Komutan",
-            skyTop = Color(0xFF241115),
-            skyBottom = Color(0xFF421F23),
-            groundColor = Color(0xFF2B2626),
-            accentFog = Color(0x28D95A5A)
-        ),
-        ZoneInfo(
-            zoneIndex = 3,
-            nameTr = "Bölge 4: Tisy Askeri Üssü",
-            subtitleTr = "Tisy — Radyoaktif sis, radar kubbesi ve zombi kurtlar",
-            bossNameTr = "Radyoaktif Dev",
-            skyTop = Color(0xFF1A2210),
-            skyBottom = Color(0xFF33421B),
-            groundColor = Color(0xFF282B1E),
-            accentFog = Color(0x30A8D94A)
-        ),
-        ZoneInfo(
-            zoneIndex = 4,
-            nameTr = "Bölge 5: Yeraltı Bunkeri",
-            subtitleTr = "Livonia Bunkeri — Acil durum ışıkları ve mutasyon merkezi",
-            bossNameTr = "Hasta Sıfır",
-            skyTop = Color(0xFF130F1D),
-            skyBottom = Color(0xFF2B1D3B),
-            groundColor = Color(0xFF24212B),
-            accentFog = Color(0x2CB86BFF)
-        )
+        ZoneInfo(0, "Bölge 1: Kıyı Kasabası", "Elektro — Sisli sahil şeridi ve terk edilmiş bloklar", "Elektro Kasabı", Color(0xFF15222B), Color(0xFF2D434D), Color(0xFF282E2B), Color(0x2ADCE6E0)),
+        ZoneInfo(1, "Bölge 2: Karanlık Orman", "Stary Sobor — Çam ormanları ve karantina noktası", "Orman Dehşeti", Color(0xFF0E1B14), Color(0xFF1F3827), Color(0xFF212B1E), Color(0x2A78B88A)),
+        ZoneInfo(2, "Bölge 3: Askeri Havaalanı", "NWAF — Radar kulesi, bunker ve zırhlı sürüler", "Zırhlı Komutan", Color(0xFF241115), Color(0xFF421F23), Color(0xFF2B2626), Color(0x28D95A5A)),
+        ZoneInfo(3, "Bölge 4: Tisy Askeri Üssü", "Tisy — Radyoaktif sis, radar kubbesi ve zombi kurtlar", "Radyoaktif Dev", Color(0xFF1A2210), Color(0xFF33421B), Color(0xFF282B1E), Color(0x30A8D94A)),
+        ZoneInfo(4, "Bölge 5: Yeraltı Bunkeri", "Livonia Bunkeri — Acil durum ışıkları ve mutasyon merkezi", "Hasta Sıfır", Color(0xFF130F1D), Color(0xFF2B1D3B), Color(0xFF24212B), Color(0x2CB86BFF))
     )
 
     fun stageLabel(zone: Int, stage: Int): String = "${zone + 1}-${stage + 1}"
 }
 
 data class SaveSlotSummary(
-    val slotIndex: Int, // 0, 1, 2
+    val slotIndex: Int,
     val exists: Boolean,
     val squadName: String = "",
     val emblem: SquadEmblem = SquadEmblem.WOLF,
@@ -443,13 +502,13 @@ data class GameState(
     val isCreated: Boolean = false,
     val squadName: String = "",
     val emblem: SquadEmblem = SquadEmblem.WOLF,
-    val scrap: Long = 60L,
+    val scrap: Long = 75L,
     val totalKills: Int = 0,
     val pendingCrates: Int = 0,
     val prestigeMedals: Int = 0,
     val soundEnabled: Boolean = true,
-    val currentZone: Int = 0, // 0..4
-    val currentStage: Int = 0, // 0..4
+    val currentZone: Int = 0,
+    val currentStage: Int = 0,
     val maxUnlockedZone: Int = 0,
     val maxUnlockedStage: Int = 0,
     val endlessMode: Boolean = false,
@@ -466,6 +525,11 @@ data class GameState(
     val perks: Map<PerkType, Int> = emptyMap(),
     val enemies: List<EnemyEntity> = emptyList(),
     val groundCrates: List<GroundCrate> = emptyList(),
+    val activeAirdrop: AirdropCrate? = null,
+    val blackMarket: List<BlackMarketOffer> = emptyList(),
+    val energyDrinkTimer: Float = 0f,
+    val morphineTimer: Float = 0f,
+    val radPillTimer: Float = 0f,
     val floatingTexts: List<FloatingText> = emptyList(),
     val projectiles: List<ProjectileFx> = emptyList(),
     val particles: List<ImpactParticle> = emptyList(),
@@ -480,19 +544,19 @@ data class GameState(
     }
 
     val maxSquadSlots: Int
-        get() = 1 + (if ((perks[PerkType.SQUAD_SLOT_2] ?: 0) > 0) 1 else 0) +
-            (if ((perks[PerkType.SQUAD_SLOT_3] ?: 0) > 0) 1 else 0)
+        get() = 1 +
+            (if ((perks[PerkType.SQUAD_SLOT_2] ?: 0) > 0) 1 else 0) +
+            (if ((perks[PerkType.SQUAD_SLOT_3] ?: 0) > 0) 1 else 0) +
+            (if ((perks[PerkType.SQUAD_SLOT_4] ?: 0) > 0) 1 else 0)
 
     val secondSkillUnlocked: Boolean get() = (perks[PerkType.SKILL_SLOT_2] ?: 0) > 0
     val autoOpenCrates: Boolean get() = (perks[PerkType.AUTO_OPEN_CRATES] ?: 0) > 0
     val maxAllowedSpeed: Int get() = 1 + (perks[PerkType.SPEED_UNLOCK] ?: 0)
-    val prestigeMult: Float get() = 1f + prestigeMedals * 0.50f
     val scrapBonusPct: Float get() = (perks[PerkType.SCRAP_HUNTER] ?: 0) * 0.20f + prestigeMedals * 0.50f
     val combatBonusPct: Float get() = (perks[PerkType.COMBAT_TRAINING] ?: 0) * 0.15f + prestigeMedals * 0.50f
     val critBonusPct: Int get() = (perks[PerkType.CRIT_MASTERY] ?: 0) * 4
     val offlineBonusPct: Float get() = (perks[PerkType.OFFLINE_CAMP] ?: 0) * 0.25f
 
     fun itemMap(): Map<String, GearItem> = inventory.associateBy { it.id }
-
     fun equippedItemIds(): Set<String> = squad.flatMap { it.equipped.values }.toSet()
 }

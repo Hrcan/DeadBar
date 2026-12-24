@@ -32,7 +32,14 @@
 - **5 Bölge, Yeni Zombiler & Görsel İyileştirme:** Bölge 4 (*Tisy Askeri Üssü*), Bölge 5 (*Yeraltı Bunkeri*), *Asit Tüküren* ve *Zombi Kurt*, yanan variller, zemin gölgeleri, vuruş parçacıkları ve `K/M/B` sayı formatı.
 - **Silah Modları, 8-Bit Retro SFX & Helikopter Tahliyesi (Prestij):** Silahlara *Dürbün / Susturucu / Uzatılmış Şarjör* takma, aç/kapat 8-bit ses efektleri ve kalıcı +%50 madalya veren Prestij sistemi.
 
+## Yenilikler (v0.5.0 Alpha — Modlu DayZ & Izgara Depo)
+- **4 Kişilik Ekip & 8 Modlu DayZ Sınıfı:** *Juggernaut, Ghillie Nişancı, Saha Sıhhiyesi, Mühendis* + 4 yeni sınıf: **NBC Karantina Uzmanı**, **Chernarus Haydutu (Bandit)**, **Özel Kuvvet (Quad-NVG Spec-Ops)** ve **Orman Avcısı (Hunter)**! Yetenek Ağacı'ndan **4. Ekip Slotu** açılabilir.
+- **5 Sütunlu DayZ Izgara (Grid) Envanter:** 200 kapasiteli 4 sayfalık depoda her eşya türüne özel 16-bit piksel ikonlar (`Silah, Kask, Zırh, Eldiven, Bot, Künye, Yüzük, Tılsım`), nadirlik çerçevesi, `+10 / E / 🔒 / Mod` rozetleri ve dokununca açılan Taktik Eşya Kartı.
+- **Paraşütlü Airdrop & Kırmızı İşaret Fişeği:** Savaş şeridinde gökyüzünden paraşütle inip kırmızı duman çıkaran Airdrop sandıkları (dokununca garantili **Efsanevi / Prototip** ganimet!).
+- **Karaborsa Tüccarı (Safe Zone Black Market):** Modlu DayZ efsane silahları (*Barrett .50 Cal, CheyTac M200, HK416, Termal Quad-NVG*) ve 3 dakikalık taktik buff'lar (*Enerji İçeceği, Morfin İğnesi, Radyasyon Hapı*).
+- **Role Göre Akıllı Oto-Kuşan & Tek Tık `TÜMÜNÜ MAX YAP`:** Tank'a en yüksek Can/Zırh, DPS'e en yüksek Hasar/Kritik dağıtımı ve Tezgah'ta tüm kuşanılı eşyaları tek tıkla `+10` yapma.
+
 ## Kurulum
-- Güncel APK: [`releases/DeadBar-v0.4.0-arm64-v8a.apk`](releases/DeadBar-v0.4.0-arm64-v8a.apk)
+- Güncel APK: [`releases/DeadBar-v0.5.0-arm64-v8a.apk`](releases/DeadBar-v0.5.0-arm64-v8a.apk)
 - Paralel Google Drive klasörü: `DeadBar`
 - APK dosyasını Android (`arm64-v8a`) cihazına indirip kurabilirsin.
