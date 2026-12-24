@@ -39,7 +39,21 @@
 - **Karaborsa Tüccarı (Safe Zone Black Market):** Modlu DayZ efsane silahları (*Barrett .50 Cal, CheyTac M200, HK416, Termal Quad-NVG*) ve 3 dakikalık taktik buff'lar (*Enerji İçeceği, Morfin İğnesi, Radyasyon Hapı*).
 - **Role Göre Akıllı Oto-Kuşan & Tek Tık `TÜMÜNÜ MAX YAP`:** Tank'a en yüksek Can/Zırh, DPS'e en yüksek Hasar/Kritik dağıtımı ve Tezgah'ta tüm kuşanılı eşyaları tek tıkla `+10` yapma.
 
+## Yenilikler (v0.6.0 Alpha — 64-Bit HD Piksel Art)
+- **Tam 64-Bit HD Piksel Art Görsel Dönüşüm:** 16×16 bloksu sprite'ların yerine *Metal Slug / Kingdom* tarzı **64-bit HD piksel art** geldi!
+  - **5 HD Bölge Arka Planı:** Elektro (yağmurlu gece, kızıl ay, paslı Ural kamyonu), Stary Sobor (sisli çam ormanı & askeri çadırlar), NWAF (kızıl fırtına, radar kulesi & düşmüş helikopter), Tisy Askeri Üssü (yeşil radyasyon sisi & Duga radarları), Livonia Yeraltı Bunkeri (mor/kızıl acil durum koridorları).
+  - **8 HD Kahraman & 6 HD Düşman Sprite'ı:** Tüm 8 Modlu DayZ sınıfı ve 6 düşman/boss tipi şeffaf HD piksel art olarak savaş şeridine, Ana Menü dioramasina ve Karakter ekranlarına eklendi (yürüyüş salınımı, geri tepme ve namlu alevi efektleriyle).
+  - **8 HD Ekipman İkonu:** DayZ 5 sütunlu ızgara deposu ve Karakter Detay ekranı gerçekçi 64-bit piksel ekipman ikonlarıyla yenilendi.
+- **Test Videosundan 7 Oynanış & UX İyileştirmesi:**
+  - Karaborsa alışverişinde tekrar eden tam ekran popup kaldırıldı (kesintisiz hızlı alışveriş).
+  - Üstteki **Airdrop bildirim şeridi tıklanabilir** yapıldı — havadayken veya yerdeyken tek dokunuşla ganimet alınabilir.
+  - Sonsuz Gece Modu'nun Bölge 4–5'e geçince tekrar kilitlenme hatası giderildi.
+  - Depo ızgarası detay penceresine **doğrudan 4 karaktere tek tıkla kuşanma** (güç farkıyla) eklendi.
+  - Tezgah ekipman listesinde yükseltilebilir (`< +10`) eşyalar en üste alındı.
+  - Karakter aktif yeteneklerine tek dokunuşla **`MAX`** yükseltme butonu eklendi.
+  - Bölge 4 ve 5 zorluk dengesi güçlendirildi.
+
 ## Kurulum
-- Güncel APK: [`releases/DeadBar-v0.5.0-arm64-v8a.apk`](releases/DeadBar-v0.5.0-arm64-v8a.apk)
+- Güncel APK: [`releases/DeadBar-v0.6.0-arm64-v8a.apk`](releases/DeadBar-v0.6.0-arm64-v8a.apk)
 - Paralel Google Drive klasörü: `DeadBar`
 - APK dosyasını Android (`arm64-v8a`) cihazına indirip kurabilirsin.

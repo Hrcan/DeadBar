@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hrcan.deadbar.engine.GameViewModel
 import com.hrcan.deadbar.model.*
-import com.hrcan.deadbar.ui.sprites.PixelSpriteCanvas
-import com.hrcan.deadbar.ui.sprites.PixelSprites
+import com.hrcan.deadbar.ui.sprites.HdHeroSprite
+import com.hrcan.deadbar.ui.sprites.HdItemIcon
 import com.hrcan.deadbar.ui.theme.DeadBarColors
 
 @Composable
@@ -36,7 +36,6 @@ fun CharacterDetailScreen(
         return
     }
     val itemsById = state.itemMap()
-    val frame = (state.animTick / 8) % 2
     var selectedSlot by remember { mutableStateOf(ItemSlot.WEAPON) }
     var showRenameDialog by remember { mutableStateOf(false) }
 
@@ -121,15 +120,15 @@ fun CharacterDetailScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(82.dp)
+                                .size(88.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF0E1416))
                                 .border(1.dp, hero.heroClass.accentColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            PixelSpriteCanvas(
-                                matrix = PixelSprites.heroMatrix(hero.heroClass, frame),
-                                modifier = Modifier.size(66.dp)
+                            HdHeroSprite(
+                                heroClass = hero.heroClass,
+                                modifier = Modifier.size(78.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -349,21 +348,25 @@ private fun SlotTile(
                 shape = RoundedCornerShape(8.dp)
             )
             .clickable { onClick() }
-            .padding(6.dp),
+            .padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        HdItemIcon(
+            slot = slot,
+            modifier = Modifier.size(28.dp)
+        )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = slot.shortTr.uppercase(),
             color = if (selected) DeadBarColors.Amber else DeadBarColors.TextDim,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            fontSize = 9.sp
+            fontSize = 8.sp
         )
-        Spacer(Modifier.height(3.dp))
         Text(
             text = item?.let { "${it.name}${if (it.upgradeLevel > 0) " +${it.upgradeLevel}" else ""}" } ?: "Boş",
             color = item?.rarity?.color ?: DeadBarColors.TextDim,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )

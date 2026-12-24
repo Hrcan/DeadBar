@@ -276,6 +276,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         saveCurrent()
     }
 
+    fun upgradeSkillMax(heroId: String, slot: Int) {
+        _state.update { s ->
+            val hero = s.squad.find { it.id == heroId } ?: return@update s
+            var curLvl = if (slot == 1) hero.skill1Level else hero.skill2Level
+            var scrap = s.scrap
+            var upgraded = 0
+            while (curLvl < 10) {
+                val cost = (curLvl * 65).toLong()
+                if (scrap < cost) break
+                scrap -= cost
+                curLvl++
+                upgraded++
+            }
+            if (upgraded == 0) return@update s
+            sfx.playSkill()
+            s.copy(
+                scrap = scrap,
+                squad = s.squad.map {
+                    if (it.id != heroId) it
+                    else if (slot == 1) it.copy(skill1Level = curLvl)
+                    else it.copy(skill2Level = curLvl)
+                }
+            )
+        }
+        saveCurrent()
+    }
+
     fun equipItem(heroId: String, itemId: String) {
         _state.update { s ->
             val item = s.inventory.find { it.id == itemId } ?: return@update s
@@ -463,8 +490,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun claimAirdrop() {
         _state.update { s ->
-            val drop = s.activeAirdrop ?: return@update s
-            if (!drop.landed) return@update s
+            if (s.activeAirdrop == null) return@update s
             val rarity = if (Random.nextInt(100) < 40 + s.prestigeMedals * 10) ItemRarity.MYTHIC else ItemRarity.LEGENDARY
             val item = LootGenerator.generateItem(s.currentZone, s.currentStage, forcedRarity = rarity, prestigeMedals = s.prestigeMedals)
             val bonusScrap = (300L * (s.currentZone + 1) * (1 + s.prestigeMedals))
@@ -512,13 +538,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (offer.sold || s.scrap < offer.cost) return@update s
             val (nextInv, overflowScrap) = addItemsSafely(s.inventory, listOf(offer.item), s.equippedItemIds())
             sfx.playCrate()
-            _lastOpenedItem.value = offer.item
-            bannerTimer = 3f
+            bannerTimer = 2.5f
             s.copy(
                 scrap = s.scrap - offer.cost + overflowScrap,
                 inventory = nextInv,
                 blackMarket = s.blackMarket.map { if (it.id == offerId) it.copy(sold = true) else it },
-                statusBanner = "Karaborsa'dan alındı: ${offer.item.name}!"
+                statusBanner = "Karaborsa'dan alındı: ${offer.item.name} (${offer.item.rarity.titleTr})"
             )
         }
         saveCurrent()
@@ -1244,10 +1269,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun stageDifficulty(zone: Int, stage: Int, endless: Boolean, endlessWave: Int): Float {
-        return if (endless) (2.8 * Math.pow(1.16, (endlessWave - 1).coerceAtLeast(0).toDouble())).toFloat()
+        return if (endless) (3.2 * Math.pow(1.18, (endlessWave - 1).coerceAtLeast(0).toDouble())).toFloat()
         else {
             val totalStage = zone * 5 + stage
-            1.0f + totalStage * 0.36f + (totalStage * totalStage) * 0.045f
+            val base = 1.0f + totalStage * 0.38f + (totalStage * totalStage) * 0.055f
+            if (zone >= 3) base * (1f + (zone - 2) * 0.55f) else base
         }
     }
 

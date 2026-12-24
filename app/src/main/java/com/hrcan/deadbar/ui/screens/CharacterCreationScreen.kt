@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hrcan.deadbar.model.HeroClass
 import com.hrcan.deadbar.model.SquadEmblem
+import com.hrcan.deadbar.ui.sprites.HdHeroSprite
 import com.hrcan.deadbar.ui.sprites.PixelSpriteCanvas
 import com.hrcan.deadbar.ui.sprites.PixelSprites
 import com.hrcan.deadbar.ui.theme.DeadBarColors
-import kotlinx.coroutines.delay
 
 @Composable
 fun CharacterCreationScreen(
@@ -34,14 +34,6 @@ fun CharacterCreationScreen(
     var heroName by remember { mutableStateOf("Hrcan") }
     var selectedClass by remember { mutableStateOf(HeroClass.SOLDIER) }
     var selectedEmblem by remember { mutableStateOf(SquadEmblem.WOLF) }
-    var animFrame by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(360L)
-            animFrame = (animFrame + 1) % 2
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -68,7 +60,7 @@ fun CharacterCreationScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "DEADBAR // v0.5 ALPHA",
+                text = "DEADBAR // v0.6 ALPHA",
                 color = DeadBarColors.Amber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -77,7 +69,7 @@ fun CharacterCreationScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Modlu DayZ Zombi Şeridi • 8 Sınıf • 4 Kişilik Ekip",
+                text = "Modlu DayZ 64-Bit Piksel • 8 Sınıf • 4 Kişilik Ekip",
                 color = DeadBarColors.TextSecondary,
                 fontSize = 12.sp
             )
@@ -185,12 +177,12 @@ fun CharacterCreationScreen(
                                 shape = RoundedCornerShape(10.dp)
                             )
                             .clickable { selectedClass = cls }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        PixelSpriteCanvas(
-                            matrix = PixelSprites.heroMatrix(cls, animFrame),
-                            modifier = Modifier.size(44.dp)
+                        HdHeroSprite(
+                            heroClass = cls,
+                            modifier = Modifier.size(54.dp)
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -223,15 +215,15 @@ fun CharacterCreationScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(84.dp)
+                            .size(92.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF0E1416))
                             .border(1.dp, DeadBarColors.BorderMuted, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        PixelSpriteCanvas(
-                            matrix = PixelSprites.heroMatrix(selectedClass, animFrame),
-                            modifier = Modifier.size(68.dp)
+                        HdHeroSprite(
+                            heroClass = selectedClass,
+                            modifier = Modifier.size(82.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {

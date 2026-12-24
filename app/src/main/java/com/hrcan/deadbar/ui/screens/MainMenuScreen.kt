@@ -22,11 +22,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.hrcan.deadbar.model.*
 import com.hrcan.deadbar.ui.sprites.PixelSpriteCanvas
 import com.hrcan.deadbar.ui.sprites.PixelSprites
+import com.hrcan.deadbar.ui.sprites.rememberHdSpriteAtlas
 import com.hrcan.deadbar.ui.theme.DeadBarColors
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -39,15 +45,14 @@ fun MainMenuScreen(
 ) {
     var animTick by remember { mutableIntStateOf(0) }
     var slotPendingDelete by remember { mutableStateOf<SaveSlotSummary?>(null) }
+    val atlas = rememberHdSpriteAtlas()
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(80L)
+            delay(60L)
             animTick++
         }
     }
-
-    val walkFrame = (animTick / 4) % 2
 
     Column(
         modifier = Modifier
@@ -75,7 +80,7 @@ fun MainMenuScreen(
                 letterSpacing = 5.sp
             )
             Text(
-                text = "MODLU DAYZ 16-BIT HAYATTA KALMA • v0.5",
+                text = "MODLU DAYZ 64-BIT PİKSEL • v0.6",
                 color = DeadBarColors.TextSecondary,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
@@ -83,59 +88,66 @@ fun MainMenuScreen(
             )
         }
 
-        // Live 16-bit Diorama Banner
+        // Live 64-bit HD Pixel Art Diorama Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(155.dp)
+                .height(175.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .border(1.5.dp, DeadBarColors.BorderHighlight, RoundedCornerShape(14.dp))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val groundY = h * 0.78f
-                val scroll = (animTick * 4.5f) % 10000f
-                val pulse = 0.7f + 0.3f * sin(animTick * 0.25f)
+                val groundY = h * 0.88f
 
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF1A1217), Color(0xFF2F1F24))), size = Size(w, groundY))
-                drawCircle(DeadBarColors.BloodRed.copy(alpha = 0.30f * pulse), h * 0.14f, Offset(w * 0.84f, h * 0.24f))
+                // HD 64-bit Elektro background
+                val bg = atlas.backgrounds[0]
+                drawImage(
+                    image = bg,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                    filterQuality = FilterQuality.Low
+                )
+                // Subtle dark bottom vignette so characters pop
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0x22000000), Color.Transparent, Color(0x66000000))
+                    ),
+                    size = Size(w, h)
+                )
 
-                val bStep = 115f
-                val bOff = (scroll * 0.3f) % (bStep * 3f)
-                var bx = -bOff - bStep
-                var idx = 0
-                while (bx < w + bStep) {
-                    val bh = when (idx % 3) {
-                        0 -> h * 0.42f
-                        1 -> h * 0.25f
-                        else -> h * 0.34f
-                    }
-                    drawRect(Color(0xFF12181A), Offset(bx, groundY - bh), Size(64f, bh))
-                    if (idx % 2 == 0) drawRect(Color(0x55D9A44E), Offset(bx + 14f, groundY - bh + 18f), Size(10f, 8f))
-                    bx += bStep
-                    idx++
+                val heroSize = (h * 0.48f).roundToInt()
+                val bob1 = abs(sin(animTick * 0.22f)) * 5f
+                val bob2 = abs(sin(animTick * 0.22f + 1.4f)) * 5f
+
+                listOf(HeroClass.SPEC_OPS, HeroClass.SNIPER, HeroClass.SOLDIER).forEachIndexed { i, cls ->
+                    val sprite = atlas.heroes[cls] ?: return@forEachIndexed
+                    val hx = (w * (0.04f + i * 0.13f)).roundToInt()
+                    val bob = if (i % 2 == 0) bob1 else bob2
+                    val hy = (groundY - heroSize - bob).roundToInt()
+                    drawOval(Color(0x88000000), Offset(hx + heroSize * 0.22f, groundY - 6f), Size(heroSize * 0.56f, 9f))
+                    drawImage(
+                        image = sprite,
+                        dstOffset = IntOffset(hx, hy),
+                        dstSize = IntSize(heroSize, heroSize),
+                        filterQuality = FilterQuality.Low
+                    )
                 }
 
-                drawRect(Color(0xFF252A28), Offset(0f, groundY), Size(w, h - groundY))
-                val rOff = (scroll * 1.4f) % 64f
-                var rx = -rOff
-                while (rx < w + 64f) {
-                    drawRect(Color(0x66C7B575), Offset(rx, groundY + (h - groundY) * 0.45f), Size(28f, 4f))
-                    rx += 64f
+                atlas.enemies[EnemyKind.WOLF]?.let { wolf ->
+                    val ws = (heroSize * 0.86f).roundToInt()
+                    val wx = (w * 0.56f).roundToInt()
+                    val wy = (groundY - ws - bob2).roundToInt()
+                    drawOval(Color(0x88000000), Offset(wx + ws * 0.18f, groundY - 5f), Size(ws * 0.64f, 8f))
+                    drawImage(wolf, dstOffset = IntOffset(wx, wy), dstSize = IntSize(ws, ws), filterQuality = FilterQuality.Low)
                 }
-
-                val px = (h * 0.034f).coerceIn(3.6f, 5.0f)
-                val spriteSize = px * 16f
-                listOf(HeroClass.SOLDIER, HeroClass.SNIPER, HeroClass.ENGINEER).forEachIndexed { i, cls ->
-                    val hx = w * (0.07f + i * 0.14f)
-                    val hy = groundY - spriteSize + 4f
-                    drawOval(Color(0x66000000), Offset(hx + 8f, groundY - 3f), Size(spriteSize * 0.7f, 7f))
-                    with(PixelSprites) { drawMatrix(heroMatrix(cls, walkFrame), Offset(hx, hy), px) }
-                }
-                with(PixelSprites) {
-                    drawMatrix(enemyMatrix(EnemyKind.WOLF, walkFrame), Offset(w * 0.63f, groundY - spriteSize + 4f), px)
-                    drawMatrix(enemyMatrix(EnemyKind.SPITTER, (walkFrame + 1) % 2), Offset(w * 0.80f, groundY - spriteSize + 4f), px)
+                atlas.enemies[EnemyKind.BOSS]?.let { boss ->
+                    val bs = (heroSize * 1.24f).roundToInt()
+                    val bx = (w * 0.72f).roundToInt()
+                    val by = (groundY - bs - bob1 * 0.6f).roundToInt()
+                    drawOval(Color(0x99000000), Offset(bx + bs * 0.18f, groundY - 6f), Size(bs * 0.64f, 10f))
+                    drawImage(boss, dstOffset = IntOffset(bx, by), dstSize = IntSize(bs, bs), filterQuality = FilterQuality.Low)
                 }
             }
         }
