@@ -77,7 +77,7 @@ fun SquadTab(state: GameState, vm: GameViewModel) {
                 items = items,
                 state = state,
                 animFrame = frame,
-                onSpendStat = { stat -> vm.spendStatPoint(hero.id, stat) },
+                onSpendStat = { stat, amount -> vm.spendStatPoint(hero.id, stat, amount) },
                 onUpgradeSkill = { slot -> vm.upgradeSkill(hero.id, slot) }
             )
         }
@@ -100,13 +100,14 @@ private fun HeroCard(
     items: Map<String, GearItem>,
     state: GameState,
     animFrame: Int,
-    onSpendStat: (String) -> Unit,
+    onSpendStat: (String, Int) -> Unit,
     onUpgradeSkill: (Int) -> Unit
 ) {
     val maxHp = hero.maxHp(items, state.combatBonusPct)
     val atk = hero.atk(items, state.combatBonusPct)
     val armor = hero.armor(items)
     val crit = hero.critChance(items, state.critBonusPct)
+    var spendMode by remember { mutableIntStateOf(1) } // 1, 5, or 999 (All)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
@@ -118,7 +119,7 @@ private fun HeroCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(60.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF0E1416))
                         .border(1.dp, DeadBarColors.BorderMuted, RoundedCornerShape(8.dp)),
@@ -126,7 +127,7 @@ private fun HeroCard(
                 ) {
                     PixelSpriteCanvas(
                         matrix = PixelSprites.heroMatrix(hero.heroClass, animFrame),
-                        modifier = Modifier.size(46.dp)
+                        modifier = Modifier.size(50.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -181,28 +182,59 @@ private fun HeroCard(
                 MiniStat("KRİTİK", "$crit%", DeadBarColors.RustOrange)
             }
 
-            // Stat point buttons if available
+            // Stat point buttons with x1 / x5 / HEPSİ selector
             if (hero.statPoints > 0) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF131D1F))
                         .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "+${hero.statPoints} Puan:",
-                        color = DeadBarColors.Amber,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    )
-                    SmallActionChip("+HASAR") { onSpendStat("ATK") }
-                    SmallActionChip("+CAN") { onSpendStat("HP") }
-                    SmallActionChip("+ZIRH") { onSpendStat("ARMOR") }
-                    SmallActionChip("+KRİT") { onSpendStat("CRIT") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "+${hero.statPoints} Stat Puanı",
+                            color = DeadBarColors.Amber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(1 to "x1", 5 to "x5", 999 to "HEPSİ").forEach { (amt, lbl) ->
+                                val active = spendMode == amt
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (active) DeadBarColors.Amber else DeadBarColors.BgCardElevated)
+                                        .clickable { spendMode = amt }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = lbl,
+                                        color = if (active) Color.Black else DeadBarColors.TextSecondary,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val realAmt = if (spendMode >= 999) hero.statPoints else spendMode.coerceAtMost(hero.statPoints)
+                        SmallActionChip("+HASAR ($realAmt)") { onSpendStat("ATK", realAmt) }
+                        SmallActionChip("+CAN ($realAmt)") { onSpendStat("HP", realAmt) }
+                        SmallActionChip("+ZIRH ($realAmt)") { onSpendStat("ARMOR", realAmt) }
+                        SmallActionChip("+KRİT ($realAmt)") { onSpendStat("CRIT", realAmt) }
+                    }
                 }
             }
 
@@ -379,7 +411,17 @@ private fun RecruitHeroDialog(
 // ======================== 2. INVENTORY TAB ========================
 @Composable
 fun InventoryTab(state: GameState, vm: GameViewModel) {
+    val itemsById = state.itemMap()
     val equippedIds = state.equippedItemIds()
+    val ownerByItemId = remember(state.squad) {
+        buildMap {
+            state.squad.forEach { h ->
+                h.weaponId?.let { put(it, h.name) }
+                h.armorId?.let { put(it, h.name) }
+                h.accessoryId?.let { put(it, h.name) }
+            }
+        }
+    }
     var equipTargetItem by remember { mutableStateOf<GearItem?>(null) }
 
     LazyColumn(
@@ -409,7 +451,8 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                             fontSize = 13.sp
                         )
                         Text(
-                            text = "Savaşta düşen sandıkları aç ve ekipman topla.",
+                            text = if (state.autoOpenCrates) "Otomatik Sandık açık — düşenler direkt çantaya gelir."
+                            else "Savaşta düşen sandıkları aç ve ekipman topla.",
                             color = DeadBarColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -436,37 +479,55 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
             }
         }
 
-        // Auto-scrap & Bulk scrap row
+        // Auto-equip, Auto-scrap & Bulk scrap row
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "ÇANTA (${state.inventory.size}/45)",
-                    color = DeadBarColors.TextSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallActionChip(
-                        text = when (state.autoScrapRarity) {
-                            null -> "Oto-Parçala: Kapalı"
-                            ItemRarity.COMMON -> "Oto: Hurda"
-                            else -> "Oto: Sağlam-"
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ÇANTA (${state.inventory.size}/45)",
+                        color = DeadBarColors.TextSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(DeadBarColors.ToxicGreen.copy(alpha = 0.22f))
+                                .border(1.dp, DeadBarColors.ToxicGreen, RoundedCornerShape(6.dp))
+                                .clickable { vm.autoEquipBest() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "Oto-Kuşan",
+                                color = DeadBarColors.ToxicGreen,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
                         }
-                    ) {
-                        val next = when (state.autoScrapRarity) {
-                            null -> ItemRarity.COMMON
-                            ItemRarity.COMMON -> ItemRarity.UNCOMMON
-                            else -> null
+                        SmallActionChip(
+                            text = when (state.autoScrapRarity) {
+                                null -> "Oto-Sat: Kapalı"
+                                ItemRarity.COMMON -> "Oto: Hurda"
+                                else -> "Oto: Sağlam-"
+                            }
+                        ) {
+                            val next = when (state.autoScrapRarity) {
+                                null -> ItemRarity.COMMON
+                                ItemRarity.COMMON -> ItemRarity.UNCOMMON
+                                else -> null
+                            }
+                            vm.setAutoScrapRarity(next)
                         }
-                        vm.setAutoScrapRarity(next)
-                    }
-                    SmallActionChip("Hurda Sat") {
-                        vm.scrapAllByRarity(ItemRarity.COMMON)
+                        SmallActionChip("Hurda Sat") {
+                            vm.scrapAllByRarity(ItemRarity.COMMON)
+                        }
                     }
                 }
             }
@@ -485,6 +546,7 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
 
         items(state.inventory, key = { it.id }) { item ->
             val isEquipped = item.id in equippedIds
+            val ownerName = ownerByItemId[item.id]
             Card(
                 colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
                 border = BorderStroke(1.dp, item.rarity.color.copy(alpha = if (isEquipped) 0.9f else 0.45f)),
@@ -505,9 +567,9 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
-                            if (isEquipped) {
+                            if (ownerName != null) {
                                 Text(
-                                    text = "KUŞANILDI",
+                                    text = "KUŞANILDI • $ownerName",
                                     color = DeadBarColors.ToxicGreen,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 9.sp
@@ -541,19 +603,90 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
         AlertDialog(
             onDismissRequest = { equipTargetItem = null },
             containerColor = DeadBarColors.BgCard,
-            title = { Text("${item.name} — Kime Takılsın?", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontSize = 15.sp) },
+            title = {
+                Column {
+                    Text(
+                        text = "${item.name}${if (item.upgradeLevel > 0) " +${item.upgradeLevel}" else ""}",
+                        color = item.rarity.color,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "${item.rarity.titleTr} ${item.slot.titleTr} • ${buildStatSummary(item)}",
+                        color = DeadBarColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.squad.forEach { hero ->
-                        Button(
-                            onClick = {
-                                vm.equipItem(hero.id, item.id)
-                                equipTargetItem = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.BgCardElevated)
+                        val currentId = when (item.slot) {
+                            ItemSlot.WEAPON -> hero.weaponId
+                            ItemSlot.ARMOR -> hero.armorId
+                            ItemSlot.ACCESSORY -> hero.accessoryId
+                        }
+                        val currentItem = currentId?.let { itemsById[it] }
+                        val alreadyWearing = currentId == item.id
+                        val powerDelta = item.powerScore - (currentItem?.powerScore ?: 0)
+                        val deltaColor = when {
+                            alreadyWearing -> DeadBarColors.TextDim
+                            powerDelta > 0 -> DeadBarColors.ToxicGreen
+                            powerDelta < 0 -> DeadBarColors.BloodRed
+                            else -> DeadBarColors.TextSecondary
+                        }
+                        val diffLabel = when {
+                            alreadyWearing -> "Zaten takılı"
+                            currentItem == null -> "▲ YENİ (+${item.powerScore} Güç)"
+                            powerDelta > 0 -> "▲ +$powerDelta Güç (${buildStatDiff(item, currentItem)})"
+                            powerDelta < 0 -> "▼ $powerDelta Güç (${buildStatDiff(item, currentItem)})"
+                            else -> "= Eşit güç"
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DeadBarColors.BgCardElevated)
+                                .border(
+                                    1.dp,
+                                    if (powerDelta > 0 && !alreadyWearing) DeadBarColors.ToxicGreen.copy(alpha = 0.65f)
+                                    else DeadBarColors.BorderMuted,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable(enabled = !alreadyWearing) {
+                                    vm.equipItem(hero.id, item.id)
+                                    equipTargetItem = null
+                                }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text("${hero.name} (${hero.heroClass.titleTr})", color = DeadBarColors.TextPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${hero.name} (${hero.heroClass.titleTr})",
+                                    color = DeadBarColors.TextPrimary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text(
+                                text = "Mevcut: ${currentItem?.let { "${it.name} (${buildStatSummary(it)})" } ?: "Boş"}",
+                                color = DeadBarColors.TextDim,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = diffLabel,
+                                color = deltaColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
@@ -564,6 +697,19 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
             }
         )
     }
+}
+
+private fun buildStatDiff(next: GearItem, cur: GearItem): String {
+    val parts = mutableListOf<String>()
+    val dAtk = next.effectiveAtk - cur.effectiveAtk
+    val dHp = next.effectiveHp - cur.effectiveHp
+    val dArmor = next.effectiveArmor - cur.effectiveArmor
+    val dCrit = next.effectiveCrit - cur.effectiveCrit
+    if (dAtk != 0) parts.add("${if (dAtk > 0) "+" else ""}$dAtk Hasar")
+    if (dHp != 0) parts.add("${if (dHp > 0) "+" else ""}$dHp Can")
+    if (dArmor != 0) parts.add("${if (dArmor > 0) "+" else ""}$dArmor Zırh")
+    if (dCrit != 0) parts.add("${if (dCrit > 0) "+" else ""}$dCrit% Krit")
+    return parts.joinToString(", ").ifEmpty { "Aynı" }
 }
 
 private fun buildStatSummary(item: GearItem): String {

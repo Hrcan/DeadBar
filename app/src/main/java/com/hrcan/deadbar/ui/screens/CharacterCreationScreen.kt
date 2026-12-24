@@ -68,7 +68,7 @@ fun CharacterCreationScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "DEADBAR // v0.1 ALPHA",
+                text = "DEADBAR // v0.2 ALPHA",
                 color = DeadBarColors.Amber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
