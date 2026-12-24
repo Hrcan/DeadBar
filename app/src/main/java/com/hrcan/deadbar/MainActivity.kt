@@ -2,6 +2,7 @@ package com.hrcan.deadbar
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -33,6 +34,12 @@ import com.hrcan.deadbar.ui.screens.*
 import com.hrcan.deadbar.ui.theme.DeadBarColors
 import com.hrcan.deadbar.ui.theme.DeadBarTheme
 
+private enum class AppScreen {
+    MAIN_MENU,
+    CHARACTER_CREATION,
+    PLAYING
+}
+
 private enum class GameTab(val label: String, val icon: ImageVector) {
     SQUAD("Ekip", Icons.Default.Person),
     INVENTORY("Çanta", Icons.Default.ShoppingCart),
@@ -49,7 +56,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             DeadBarTheme {
-                DeadBarApp(vm = vm)
+                DeadBarApp(
+                    vm = vm,
+                    onExitApp = {
+                        vm.onAppPaused()
+                        finish()
+                    }
+                )
             }
         }
     }
@@ -66,19 +79,55 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DeadBarApp(vm: GameViewModel) {
+private fun DeadBarApp(
+    vm: GameViewModel,
+    onExitApp: () -> Unit
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val offlineReport by vm.offlineReport.collectAsStateWithLifecycle()
     val lastOpenedItem by vm.lastOpenedItem.collectAsStateWithLifecycle()
+    var screen by remember { mutableStateOf(AppScreen.MAIN_MENU) }
     var currentTab by remember { mutableStateOf(GameTab.SQUAD) }
 
-    if (!state.isCreated) {
-        CharacterCreationScreen(
-            onStartGame = { squadName, heroName, heroClass, emblem ->
-                vm.createSurvivor(squadName, heroName, heroClass, emblem)
-            }
-        )
-        return
+    // If game was reset from inside Harita tab, move to Character Creation
+    LaunchedEffect(state.isCreated) {
+        if (!state.isCreated && screen == AppScreen.PLAYING) {
+            screen = AppScreen.CHARACTER_CREATION
+        }
+    }
+
+    // Only run live combat simulation while actively playing
+    LaunchedEffect(screen) {
+        vm.setSimulationActive(screen == AppScreen.PLAYING)
+    }
+
+    when (screen) {
+        AppScreen.MAIN_MENU -> {
+            MainMenuScreen(
+                state = state,
+                onContinue = { screen = AppScreen.PLAYING },
+                onNewGame = {
+                    vm.resetGame()
+                    screen = AppScreen.CHARACTER_CREATION
+                },
+                onExit = onExitApp
+            )
+            return
+        }
+        AppScreen.CHARACTER_CREATION -> {
+            BackHandler { screen = AppScreen.MAIN_MENU }
+            CharacterCreationScreen(
+                onStartGame = { squadName, heroName, heroClass, emblem ->
+                    vm.createSurvivor(squadName, heroName, heroClass, emblem)
+                    currentTab = GameTab.SQUAD
+                    screen = AppScreen.PLAYING
+                }
+            )
+            return
+        }
+        AppScreen.PLAYING -> {
+            BackHandler { screen = AppScreen.MAIN_MENU }
+        }
     }
 
     Scaffold(
@@ -152,7 +201,7 @@ private fun DeadBarApp(vm: GameViewModel) {
                     GameTab.INVENTORY -> InventoryTab(state, vm)
                     GameTab.WORKBENCH -> WorkbenchTab(state, vm)
                     GameTab.PERKS -> PerksTab(state, vm)
-                    GameTab.ZONES -> ZonesTab(state, vm)
+                    GameTab.ZONES -> ZonesTab(state, vm, onOpenMainMenu = { screen = AppScreen.MAIN_MENU })
                 }
             }
         }

@@ -327,8 +327,8 @@ private fun SkillButton(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (enabled) DeadBarColors.BgCardElevated else Color(0xFF111618))
-            .border(1.dp, if (enabled) DeadBarColors.BorderHighlight else DeadBarColors.BorderMuted, RoundedCornerShape(8.dp))
+            .background(if (enabled) DeadBarColors.Amber.copy(alpha = 0.14f) else Color(0xFF111618))
+            .border(1.dp, if (enabled) DeadBarColors.Amber.copy(alpha = 0.75f) else DeadBarColors.BorderMuted, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -342,7 +342,7 @@ private fun SkillButton(
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = costText,
+            text = if (enabled) "↑ $costText" else costText,
             color = if (enabled) DeadBarColors.Amber else DeadBarColors.TextDim,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
@@ -527,6 +527,9 @@ fun InventoryTab(state: GameState, vm: GameViewModel) {
                         }
                         SmallActionChip("Hurda Sat") {
                             vm.scrapAllByRarity(ItemRarity.COMMON)
+                        }
+                        SmallActionChip("Askeri- Sat") {
+                            vm.scrapAllByRarity(ItemRarity.RARE)
                         }
                     }
                 }
@@ -774,13 +777,24 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                             fontSize = 11.sp
                         )
                     }
-                    Button(
-                        onClick = { vm.synthesizeRarity(rarity) },
-                        enabled = count >= 3,
-                        colors = ButtonDefaults.buttonColors(containerColor = next.color, contentColor = Color.Black),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text("SENTEZLE", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = { vm.synthesizeRarity(rarity) },
+                            enabled = count >= 3,
+                            colors = ButtonDefaults.buttonColors(containerColor = next.color, contentColor = Color.Black),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("1x", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                        if (count >= 6) {
+                            OutlinedButton(
+                                onClick = { vm.synthesizeAll(rarity) },
+                                border = BorderStroke(1.dp, next.color),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("TÜMÜ (${count / 3}x)", color = next.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -821,11 +835,14 @@ fun WorkbenchTab(state: GameState, vm: GameViewModel) {
                         )
                         Text(buildStatSummary(item), color = DeadBarColors.TextSecondary, fontSize = 11.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallActionChip(
-                            text = if (item.upgradeLevel >= 10) "MAX" else "+1 (${item.upgradeCost}H)"
-                        ) { vm.upgradeItem(item.id) }
-                        SmallActionChip("Zar (${rerollCost}H)") { vm.rerollItem(item.id) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (item.upgradeLevel >= 10) {
+                            SmallActionChip("MAX") {}
+                        } else {
+                            SmallActionChip("+1 (${item.upgradeCost}H)") { vm.upgradeItem(item.id) }
+                            SmallActionChip("MAX") { vm.upgradeItemMax(item.id) }
+                        }
+                        SmallActionChip("Zar") { vm.rerollItem(item.id) }
                     }
                 }
             }
@@ -914,7 +931,7 @@ fun PerksTab(state: GameState, vm: GameViewModel) {
 
 // ======================== 5. ZONES & SETTINGS TAB ========================
 @Composable
-fun ZonesTab(state: GameState, vm: GameViewModel) {
+fun ZonesTab(state: GameState, vm: GameViewModel, onOpenMainMenu: () -> Unit) {
     var showResetConfirm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -1048,7 +1065,7 @@ fun ZonesTab(state: GameState, vm: GameViewModel) {
             }
         }
 
-        // Profile / Reset section
+        // Profile / Main Menu / Reset section
         item {
             HorizontalDivider(color = DeadBarColors.BorderMuted, modifier = Modifier.padding(vertical = 4.dp))
             Row(
@@ -1056,11 +1073,13 @@ fun ZonesTab(state: GameState, vm: GameViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Kayıt: Yerel Cihaz • Otomatik",
-                    color = DeadBarColors.TextDim,
-                    fontSize = 11.sp
-                )
+                OutlinedButton(
+                    onClick = onOpenMainMenu,
+                    border = BorderStroke(1.dp, DeadBarColors.BorderHighlight),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("Ana Menü", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
                 TextButton(onClick = { showResetConfirm = true }) {
                     Text("Yeni Karakter / Sıfırla", color = DeadBarColors.BloodRed, fontSize = 12.sp)
                 }

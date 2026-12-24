@@ -37,6 +37,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var saveAccumulator = 0f
     private var bannerTimer = 0f
     private var lastPauseEpochMs: Long = 0L
+    @Volatile
+    private var isSimulationActive: Boolean = false
 
     init {
         val loaded = repo.load()
@@ -47,12 +49,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         startGameLoop()
     }
 
+    fun setSimulationActive(active: Boolean) {
+        isSimulationActive = active
+        if (!active) repo.save(_state.value)
+    }
+
     private fun startGameLoop() {
         viewModelScope.launch {
             while (isActive) {
                 delay(50L) // 20 FPS simulation
                 val current = _state.value
-                if (current.isCreated && current.squad.isNotEmpty()) {
+                if (isSimulationActive && current.isCreated && current.squad.isNotEmpty()) {
                     val speed = current.gameSpeed.coerceIn(1, current.maxAllowedSpeed)
                     tick(0.05f * speed)
                     saveAccumulator += 0.05f
@@ -337,6 +344,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         repo.save(_state.value)
     }
 
+    /**
+     * Safely merges new items into inventory without EVER dropping equipped or locked items.
+     * Sorts equipped items first, then by rarity & power descending, and auto-scraps any overflow beyond 45.
+     */
+    private fun addItemsSafely(
+        current: List<GearItem>,
+        added: List<GearItem>,
+        equippedIds: Set<String>,
+        maxSize: Int = 45
+    ): Pair<List<GearItem>, Int> {
+        val combined = current + added
+        val protected = combined.filter { it.id in equippedIds || it.locked }
+            .sortedWith(compareByDescending<GearItem> { it.rarity.ordinal }.thenByDescending { it.powerScore })
+        val free = combined.filterNot { it.id in equippedIds || it.locked }
+            .sortedWith(compareByDescending<GearItem> { it.rarity.ordinal }.thenByDescending { it.powerScore })
+        val freeSlots = (maxSize - protected.size).coerceAtLeast(0)
+        val keptFree = free.take(freeSlots)
+        val overflowScrap = free.drop(freeSlots).sumOf { it.scrapRefund }
+        return Pair(protected + keptFree, overflowScrap)
+    }
+
     fun openPendingCrate() {
         _state.update { s ->
             if (s.pendingCrates <= 0) return@update s
@@ -350,10 +378,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     statusBanner = "Oto-Parçala: ${item.name} -> +${item.scrapRefund} Hurda"
                 )
             } else {
+                val (nextInv, overflowScrap) = addItemsSafely(s.inventory, listOf(item), s.equippedItemIds())
                 _lastOpenedItem.value = item
                 s.copy(
                     pendingCrates = s.pendingCrates - 1,
-                    inventory = (listOf(item) + s.inventory).take(45)
+                    scrap = s.scrap + overflowScrap,
+                    inventory = nextInv
                 )
             }
         }
@@ -375,14 +405,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     newItems.add(item)
                 }
             }
+            val (nextInv, overflowScrap) = addItemsSafely(s.inventory, newItems, s.equippedItemIds())
+            val totalScrapGained = autoScrapGained + overflowScrap
             val best = newItems.maxByOrNull { it.rarity.ordinal * 1000 + it.powerScore }
             if (best != null) _lastOpenedItem.value = best
             bannerTimer = 2.5f
             s.copy(
                 pendingCrates = 0,
-                scrap = s.scrap + autoScrapGained,
-                inventory = (newItems + s.inventory).take(45),
-                statusBanner = "$count sandık açıldı! ${newItems.size} eşya, +$autoScrapGained Hurda"
+                scrap = s.scrap + totalScrapGained,
+                inventory = nextInv,
+                statusBanner = "$count sandık açıldı! ${newItems.size} eşya, +$totalScrapGained Hurda"
             )
         }
         repo.save(_state.value)
@@ -412,11 +444,43 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 stage = s.currentStage,
                 forcedRarity = nextRarity
             )
+            val remaining = s.inventory.filterNot { it.id in consumedIds }
+            val (nextInv, overflowScrap) = addItemsSafely(remaining, listOf(crafted), equipped)
             _lastOpenedItem.value = crafted
             bannerTimer = 3f
             s.copy(
-                inventory = listOf(crafted) + s.inventory.filterNot { it.id in consumedIds },
+                scrap = s.scrap + overflowScrap,
+                inventory = nextInv,
                 statusBanner = "Sentez Başarılı! ${crafted.name} (${nextRarity.titleTr})"
+            )
+        }
+        repo.save(_state.value)
+    }
+
+    fun synthesizeAll(rarity: ItemRarity) {
+        val nextRarity = rarity.next() ?: return
+        _state.update { s ->
+            val equipped = s.equippedItemIds()
+            val candidates = s.inventory.filter {
+                it.rarity == rarity && !it.locked && it.id !in equipped
+            }
+            val pairs = candidates.size / 3
+            if (pairs <= 0) return@update s
+            val consumedIds = candidates.take(pairs * 3).map { it.id }.toSet()
+            val craftedList = List(pairs) {
+                LootGenerator.generateItem(
+                    zone = s.currentZone,
+                    stage = s.currentStage,
+                    forcedRarity = nextRarity
+                )
+            }
+            val remaining = s.inventory.filterNot { it.id in consumedIds }
+            val (nextInv, overflowScrap) = addItemsSafely(remaining, craftedList, equipped)
+            bannerTimer = 3f
+            s.copy(
+                scrap = s.scrap + overflowScrap,
+                inventory = nextInv,
+                statusBanner = "Toplu Sentez: ${pairs}x ${nextRarity.titleTr} üretildi!"
             )
         }
         repo.save(_state.value)
@@ -431,6 +495,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 inventory = s.inventory.map {
                     if (it.id == itemId) it.copy(upgradeLevel = it.upgradeLevel + 1) else it
                 }
+            )
+        }
+        repo.save(_state.value)
+    }
+
+    fun upgradeItemMax(itemId: String) {
+        _state.update { s ->
+            var item = s.inventory.find { it.id == itemId } ?: return@update s
+            var scrap = s.scrap
+            var upgraded = 0
+            while (item.upgradeLevel < 10 && scrap >= item.upgradeCost) {
+                scrap -= item.upgradeCost
+                item = item.copy(upgradeLevel = item.upgradeLevel + 1)
+                upgraded++
+            }
+            if (upgraded == 0) return@update s
+            bannerTimer = 2.5f
+            s.copy(
+                scrap = scrap,
+                inventory = s.inventory.map { if (it.id == itemId) item else it },
+                statusBanner = "${item.name} → +${item.upgradeLevel} yükseltildi!"
             )
         }
         repo.save(_state.value)
@@ -554,10 +639,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         val auto = s.autoScrapRarity
                         if (auto != null && dropped.rarity.ordinal <= auto.ordinal) {
                             scrap += dropped.scrapRefund
-                        } else if (inventory.size < 45) {
-                            inventory = listOf(dropped) + inventory
                         } else {
-                            pendingCrates += 1
+                            val (nextInv, overflowScrap) = addItemsSafely(inventory, listOf(dropped), s.equippedItemIds())
+                            inventory = nextInv
+                            scrap += overflowScrap
                         }
                     } else {
                         pendingCrates += 1
@@ -948,7 +1033,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun stageDifficulty(zone: Int, stage: Int, endless: Boolean, endlessWave: Int): Float {
         return if (endless) {
-            2.8f + endlessWave * 0.42f
+            (2.8 * Math.pow(1.16, (endlessWave - 1).coerceAtLeast(0).toDouble())).toFloat()
         } else {
             val totalStage = zone * 5 + stage
             1.0f + totalStage * 0.34f + (totalStage * totalStage) * 0.03f

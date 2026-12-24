@@ -19,7 +19,13 @@
 - **Toplu Stat Dağıtımı (`x1 / x5 / HEPSİ`):** Biriken stat puanlarını tek dokunuşla dağıtma.
 - **Hız & Otomatik Sandık İyileştirmesi:** `Hız Kontrolü` açıldığında otomatik `2x/3x`'e geçer; `Otomatik Sandık` düşen sandıkları gerçekten otomatik açıp çantaya ekler.
 
+## Yenilikler (v0.3.0 Alpha)
+- **Ana Giriş Ekranı:** Animasyonlu 16-bit DayZ sahnesi, kayıtlı ekip özeti ve **Devam Et / Yeni Oyun / Çıkış** butonları (+ Harita sekmesinden ve geri tuşundan Ana Menüye dönüş).
+- **Kritik Çanta Taşma Düzeltmesi:** Çanta `45/45` doluyken sandık açıldığında kuşanılı veya yüksek nadirlikli (`+10 Prototip` vb.) eşyalar artık **asla silinmez**; çanta otomatik sıralanır ve taşan düşük nadirlikli eşyalar Hurda'ya çevrilir.
+- **Tek Tık Tezgah & Temizlik:** Tezgah'ta popup'sız **`TÜMÜ`** toplu sentez, ekipmanlarda **`MAX`** (+10) geliştirme ve Çanta'da **`Askeri- Sat`** butonu.
+- **Sonsuz Gece Zorluk Ölçeği & Yetenek Vurgusu:** Sonsuz Gece dalgaları üstel zorlaşır; yükseltilebilir karakter yetenekleri amber çerçeve ve `↑` ile vurgulanır.
+
 ## Kurulum
-- Güncel APK: [`releases/DeadBar-v0.2.0-arm64-v8a.apk`](releases/DeadBar-v0.2.0-arm64-v8a.apk)
+- Güncel APK: [`releases/DeadBar-v0.3.0-arm64-v8a.apk`](releases/DeadBar-v0.3.0-arm64-v8a.apk)
 - Paralel Google Drive klasörü: `DeadBar`
 - APK dosyasını Android (`arm64-v8a`) cihazına indirip kurabilirsin.
