@@ -421,12 +421,90 @@ object PixelSprites {
         }
     }
 
+    // 16x16 Acid Spitter (glowing toxic green mutant, facing left)
+    private val spitterFrame0 = listOf(
+        "....LLLLLL......",
+        "...LZZZZZZL.....",
+        "...ZRYZZRYZ.....",
+        "...ZLLLLLLZ.....",
+        "....zLyyLz......",
+        ".LLLDZZZZDD.....",
+        "LL..DDDDDDDD....",
+        "....DDLLDDDD....",
+        "....DDDDdDDD....",
+        ".....KDDDDK.....",
+        ".....KDD.DDK....",
+        ".....Kdd.ddK....",
+        "....KKK...KKK...",
+        "................",
+        "................",
+        "................"
+    )
+    private val spitterFrame1 = listOf(
+        "................",
+        "....LLLLLL......",
+        "...LZZZZZZL.....",
+        "...ZRYZZRYZ.....",
+        "..LLZLLLLLLZ....",
+        ".LL..zLyyLz.....",
+        "....DZZZZDD.....",
+        "....DDLLDDDD....",
+        "....DDDDdDDD....",
+        ".....KDDDDK.....",
+        "....KDD...DDK...",
+        "...Kdd.....ddK..",
+        "..KKK.......KKK.",
+        "................",
+        "................",
+        "................"
+    )
+
+    // 16x16 Zombie Wolf (fast quadruped, glowing red eyes, facing left)
+    private val wolfFrame0 = listOf(
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..KK..KK........",
+        ".KDDKKDDK.......",
+        "KDRDDDDDDKKKK...",
+        "KDDDDDDDDDDDDK..",
+        ".KRRDDDDDDDDDDK.",
+        "..KKDDDDDDDDDK..",
+        "...KDDK...KDDK..",
+        "..KDDK.....KDDK.",
+        ".KKK.........KKK",
+        "................",
+        "................"
+    )
+    private val wolfFrame1 = listOf(
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..KK..KK........",
+        ".KDDKKDDK.......",
+        "KDRDDDDDDKKKK...",
+        "KDDDDDDDDDDDDK..",
+        ".KRRDDDDDDDDDDK.",
+        "..KKDDDDDDDDDK..",
+        "....KDDK.KDDK...",
+        "....KDDK.KDDK...",
+        "....KKK...KKK...",
+        "................",
+        "................"
+    )
+
     fun enemyMatrix(kind: EnemyKind, frame: Int): List<String> {
         val f = frame % 2
         return when (kind) {
             EnemyKind.WALKER -> if (f == 0) walkerFrame0 else walkerFrame1
             EnemyKind.RUNNER -> if (f == 0) runnerFrame0 else runnerFrame1
             EnemyKind.HAZMAT -> if (f == 0) hazmatFrame0 else hazmatFrame1
+            EnemyKind.SPITTER -> if (f == 0) spitterFrame0 else spitterFrame1
+            EnemyKind.WOLF -> if (f == 0) wolfFrame0 else wolfFrame1
             EnemyKind.BOSS -> if (f == 0) bossFrame0 else bossFrame1
         }
     }

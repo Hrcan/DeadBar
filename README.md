@@ -25,7 +25,14 @@
 - **Tek Tık Tezgah & Temizlik:** Tezgah'ta popup'sız **`TÜMÜ`** toplu sentez, ekipmanlarda **`MAX`** (+10) geliştirme ve Çanta'da **`Askeri- Sat`** butonu.
 - **Sonsuz Gece Zorluk Ölçeği & Yetenek Vurgusu:** Sonsuz Gece dalgaları üstel zorlaşır; yükseltilebilir karakter yetenekleri amber çerçeve ve `↑` ile vurgulanır.
 
+## Yenilikler (v0.4.0 Alpha — Büyük Güncelleme)
+- **3 Bağımsız Oyun Kayıt Slotu:** Yeni oyun başlatırken diğer kayıtların silinmez; mevcut kaydın otomatik **Slot 1**'e taşınır.
+- **Özel Karakter Ekranı & 8 DayZ + Idle RPG Slotu:** Silah, Kask, Zırh, Eldiven, Bot + Künye, Yüzük, Tılsım; bireysel slot çantası, can çalma, saldırı hızı, hurda bonusu, isim değiştirme ve Ön Saf seçimi.
+- **200 Kapasiteli Sayfalı Depo:** 4 Sayfa × 50 eşya, kategori filtreleri (*Tümü / Silah / Giysi / Takı*) ve eşya kilitleme (`🔒`).
+- **5 Bölge, Yeni Zombiler & Görsel İyileştirme:** Bölge 4 (*Tisy Askeri Üssü*), Bölge 5 (*Yeraltı Bunkeri*), *Asit Tüküren* ve *Zombi Kurt*, yanan variller, zemin gölgeleri, vuruş parçacıkları ve `K/M/B` sayı formatı.
+- **Silah Modları, 8-Bit Retro SFX & Helikopter Tahliyesi (Prestij):** Silahlara *Dürbün / Susturucu / Uzatılmış Şarjör* takma, aç/kapat 8-bit ses efektleri ve kalıcı +%50 madalya veren Prestij sistemi.
+
 ## Kurulum
-- Güncel APK: [`releases/DeadBar-v0.3.0-arm64-v8a.apk`](releases/DeadBar-v0.3.0-arm64-v8a.apk)
+- Güncel APK: [`releases/DeadBar-v0.4.0-arm64-v8a.apk`](releases/DeadBar-v0.4.0-arm64-v8a.apk)
 - Paralel Google Drive klasörü: `DeadBar`
 - APK dosyasını Android (`arm64-v8a`) cihazına indirip kurabilirsin.

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hrcan.deadbar.audio.RetroSoundEngine
 import com.hrcan.deadbar.data.SaveRepository
 import com.hrcan.deadbar.model.*
 import com.hrcan.deadbar.ui.theme.DeadBarColors
@@ -22,9 +23,13 @@ import kotlin.random.Random
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = SaveRepository(application)
+    private val sfx = RetroSoundEngine()
 
     private val _state = MutableStateFlow(GameState())
     val state: StateFlow<GameState> = _state.asStateFlow()
+
+    private val _slotSummaries = MutableStateFlow<List<SaveSlotSummary>>(emptyList())
+    val slotSummaries: StateFlow<List<SaveSlotSummary>> = _slotSummaries.asStateFlow()
 
     private val _offlineReport = MutableStateFlow<OfflineReport?>(null)
     val offlineReport: StateFlow<OfflineReport?> = _offlineReport.asStateFlow()
@@ -37,21 +42,42 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var saveAccumulator = 0f
     private var bannerTimer = 0f
     private var lastPauseEpochMs: Long = 0L
+
     @Volatile
     private var isSimulationActive: Boolean = false
 
     init {
-        val loaded = repo.load()
-        if (loaded != null && loaded.state.isCreated) {
-            _state.value = loaded.state
-            applyOfflineProgress(loaded.lastSavedEpochMs)
-        }
+        refreshSlotSummaries()
         startGameLoop()
+    }
+
+    fun refreshSlotSummaries() {
+        _slotSummaries.value = repo.listSlotSummaries()
     }
 
     fun setSimulationActive(active: Boolean) {
         isSimulationActive = active
-        if (!active) repo.save(_state.value)
+        if (!active && _state.value.isCreated) {
+            repo.save(_state.value.activeSlot, _state.value)
+            refreshSlotSummaries()
+        }
+    }
+
+    fun loadSlot(slot: Int): Boolean {
+        val loaded = repo.load(slot) ?: return false
+        if (!loaded.state.isCreated || loaded.state.squad.isEmpty()) return false
+        sfx.enabled = loaded.state.soundEnabled
+        _state.value = loaded.state.copy(activeSlot = slot)
+        applyOfflineProgress(loaded.lastSavedEpochMs)
+        return true
+    }
+
+    fun deleteSlot(slot: Int) {
+        repo.clearSlot(slot)
+        if (_state.value.activeSlot == slot) {
+            _state.value = GameState(activeSlot = slot)
+        }
+        refreshSlotSummaries()
     }
 
     private fun startGameLoop() {
@@ -65,7 +91,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     saveAccumulator += 0.05f
                     if (saveAccumulator >= 10f) {
                         saveAccumulator = 0f
-                        repo.save(_state.value)
+                        repo.save(_state.value.activeSlot, _state.value)
                     }
                 }
             }
@@ -74,12 +100,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppPaused() {
         lastPauseEpochMs = System.currentTimeMillis()
-        repo.save(_state.value)
+        if (_state.value.isCreated) {
+            repo.save(_state.value.activeSlot, _state.value)
+            refreshSlotSummaries()
+        }
     }
 
     fun onAppResumed() {
         val now = System.currentTimeMillis()
-        if (lastPauseEpochMs > 0L && _state.value.isCreated) {
+        if (lastPauseEpochMs > 0L && isSimulationActive && _state.value.isCreated) {
             applyOfflineProgress(lastPauseEpochMs, now)
             lastPauseEpochMs = 0L
         }
@@ -93,17 +122,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val items = s.itemMap()
         val totalDps = s.squad.sumOf { h ->
-            (h.atk(items, s.combatBonusPct) * h.heroClass.attacksPerSec).toDouble()
+            (h.atk(items, s.combatBonusPct) * h.heroClass.attacksPerSec * h.attackSpeedMult(items)).toDouble()
         }.coerceAtLeast(15.0)
 
         val difficulty = stageDifficulty(s.currentZone, s.currentStage, s.endlessMode, s.endlessWave)
-        val avgZombieHp = (45.0 * difficulty).coerceAtLeast(35.0)
+        val avgZombieHp = (48.0 * difficulty).coerceAtLeast(35.0)
         val offlineMult = 0.72 * (1.0 + s.offlineBonusPct)
         val kills = ((totalDps * elapsedSec * offlineMult) / avgZombieHp).toInt().coerceAtLeast(1)
-        val scrapPerKill = (6.0 * difficulty * (1.0 + s.scrapBonusPct)).coerceAtLeast(5.0)
+        val gearScrapBonus = s.squad.sumOf { it.scrapBonusPct(items).toDouble() }
+        val scrapPerKill = (6.5 * difficulty * (1.0 + s.scrapBonusPct + gearScrapBonus)).coerceAtLeast(5.0)
         val xpPerKill = (9.0 * difficulty).coerceAtLeast(8.0)
 
-        val scrapEarned = (kills * scrapPerKill).roundToInt()
+        val scrapEarned = (kills * scrapPerKill).toLong().coerceAtLeast(5L)
         val xpEarned = (kills * xpPerKill).roundToInt()
         val cratesEarned = (kills / 12).coerceIn(1, 25)
 
@@ -123,7 +153,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             xpEarned = xpEarned,
             cratesEarned = cratesEarned
         )
-        repo.save(_state.value)
+        repo.save(_state.value.activeSlot, _state.value)
+        refreshSlotSummaries()
     }
 
     fun dismissOfflineReport() {
@@ -134,7 +165,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _lastOpenedItem.value = null
     }
 
-    fun createSurvivor(
+    fun createSurvivorInSlot(
+        slot: Int,
         squadName: String,
         heroName: String,
         heroClass: HeroClass,
@@ -152,28 +184,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             id = UUID.randomUUID().toString(),
             name = cleanHero,
             heroClass = heroClass,
-            weaponId = starterWeapon.id,
+            equipped = mapOf(ItemSlot.WEAPON to starterWeapon.id),
             currentHp = heroClass.baseHp
         )
         val initial = GameState(
+            activeSlot = slot,
             isCreated = true,
             squadName = cleanSquad,
             emblem = emblem,
-            scrap = 60,
+            scrap = 75L,
             squad = listOf(hero),
             inventory = listOf(starterWeapon),
             statusBanner = "$cleanSquad sahaya indi! Zombilere karşı hayatta kal."
         )
         bannerTimer = 4f
+        sfx.enabled = true
         _state.value = initial
-        repo.save(initial)
-    }
-
-    fun resetGame() {
-        repo.clear()
-        _offlineReport.value = null
-        _lastOpenedItem.value = null
-        _state.value = GameState()
+        repo.save(slot, initial)
+        refreshSlotSummaries()
     }
 
     fun recruitHero(name: String, heroClass: HeroClass) {
@@ -190,12 +218,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 currentHp = heroClass.baseHp + (avgLvl - 1) * 22
             )
             bannerTimer = 3f
+            val nextSquad = restoreFrontlineOrder(s.squad + newHero)
             s.copy(
-                squad = s.squad + newHero,
+                squad = nextSquad,
                 statusBanner = "$cleanName (${heroClass.titleTr}) ekibe katıldı!"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun renameHero(heroId: String, newName: String) {
@@ -204,7 +233,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { s ->
             s.copy(squad = s.squad.map { if (it.id == heroId) it.copy(name = clean) else it })
         }
-        repo.save(_state.value)
+        saveCurrent()
+    }
+
+    fun moveHeroToFront(heroId: String) {
+        _state.update { s ->
+            val target = s.squad.find { it.id == heroId } ?: return@update s
+            val others = s.squad.filterNot { it.id == heroId }
+            bannerTimer = 2.5f
+            s.copy(
+                squad = listOf(target) + others,
+                statusBanner = "${target.name} ön safa geçti!"
+            )
+        }
+        saveCurrent()
     }
 
     fun spendStatPoint(heroId: String, stat: String, amount: Int = 1) {
@@ -227,14 +269,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             s.copy(squad = updated)
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun upgradeSkill(heroId: String, slot: Int) {
         _state.update { s ->
             val hero = s.squad.find { it.id == heroId } ?: return@update s
             val curLvl = if (slot == 1) hero.skill1Level else hero.skill2Level
-            val cost = curLvl * 65
+            val cost = (curLvl * 65).toLong()
             if (s.scrap < cost || curLvl >= 10) return@update s
             s.copy(
                 scrap = s.scrap - cost,
@@ -245,7 +287,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun equipItem(heroId: String, itemId: String) {
@@ -254,56 +296,70 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val items = s.itemMap()
             // Unequip from any other hero first
             val cleanedSquad = s.squad.map { h ->
-                h.copy(
-                    weaponId = if (h.weaponId == itemId) null else h.weaponId,
-                    armorId = if (h.armorId == itemId) null else h.armorId,
-                    accessoryId = if (h.accessoryId == itemId) null else h.accessoryId
-                )
+                val filtered = h.equipped.filterValues { it != itemId }
+                h.copy(equipped = filtered)
             }
             val updated = cleanedSquad.map { h ->
                 if (h.id != heroId) h
                 else {
-                    val equipped = when (item.slot) {
-                        ItemSlot.WEAPON -> h.copy(weaponId = itemId)
-                        ItemSlot.ARMOR -> h.copy(armorId = itemId)
-                        ItemSlot.ACCESSORY -> h.copy(accessoryId = itemId)
-                    }
+                    val nextEq = h.equipped.toMutableMap().apply { put(item.slot, itemId) }
+                    val equipped = h.copy(equipped = nextEq)
                     equipped.copy(currentHp = equipped.currentHp.coerceAtMost(equipped.maxHp(items, s.combatBonusPct)))
+                }
+            }
+            val (sortedInv, _) = addItemsSafely(s.inventory, emptyList(), updated.flatMap { it.equipped.values }.toSet())
+            s.copy(squad = updated, inventory = sortedInv)
+        }
+        saveCurrent()
+    }
+
+    fun unequipSlot(heroId: String, slot: ItemSlot) {
+        _state.update { s ->
+            val items = s.itemMap()
+            val updated = s.squad.map { h ->
+                if (h.id != heroId) h
+                else {
+                    val nextEq = h.equipped.toMutableMap().apply { remove(slot) }
+                    val next = h.copy(equipped = nextEq)
+                    next.copy(currentHp = next.currentHp.coerceAtMost(next.maxHp(items, s.combatBonusPct)))
                 }
             }
             s.copy(squad = updated)
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun autoEquipBest() {
         _state.update { s ->
             if (s.squad.isEmpty() || s.inventory.isEmpty()) return@update s
             val items = s.itemMap()
-            val weapons = s.inventory.filter { it.slot == ItemSlot.WEAPON }.sortedByDescending { it.powerScore }
-            val armors = s.inventory.filter { it.slot == ItemSlot.ARMOR }.sortedByDescending { it.powerScore }
-            val accessories = s.inventory.filter { it.slot == ItemSlot.ACCESSORY }.sortedByDescending { it.powerScore }
-
+            val bySlot = ItemSlot.entries.associateWith { slot ->
+                s.inventory.filter { it.slot == slot }.sortedByDescending { it.powerScore }
+            }
             val updatedSquad = s.squad.mapIndexed { idx, hero ->
-                val w = weapons.getOrNull(idx)?.id
-                val a = armors.getOrNull(idx)?.id
-                val acc = accessories.getOrNull(idx)?.id
-                val next = hero.copy(weaponId = w, armorId = a, accessoryId = acc)
+                val nextEq = mutableMapOf<ItemSlot, String>()
+                ItemSlot.entries.forEach { slot ->
+                    bySlot[slot]?.getOrNull(idx)?.let { nextEq[slot] = it.id }
+                }
+                val next = hero.copy(equipped = nextEq)
                 next.copy(currentHp = next.currentHp.coerceAtMost(next.maxHp(items, s.combatBonusPct)))
             }
+            val (sortedInv, _) = addItemsSafely(s.inventory, emptyList(), updatedSquad.flatMap { it.equipped.values }.toSet())
             bannerTimer = 2.5f
             s.copy(
                 squad = updatedSquad,
-                statusBanner = "En güçlü ekipmanlar ekibe kuşanıldı!"
+                inventory = sortedInv,
+                statusBanner = "8 slot için en güçlü ekipmanlar kuşanıldı!"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun toggleLockItem(itemId: String) {
         _state.update { s ->
             s.copy(inventory = s.inventory.map { if (it.id == itemId) it.copy(locked = !it.locked) else it })
         }
+        saveCurrent()
     }
 
     fun scrapItem(itemId: String) {
@@ -315,45 +371,41 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 inventory = s.inventory.filterNot { it.id == itemId }
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun scrapAllByRarity(maxRarity: ItemRarity) {
         _state.update { s ->
             val equipped = s.equippedItemIds()
-            var gained = 0
+            var gained = 0L
             val kept = s.inventory.filter { item ->
                 if (!item.locked && item.id !in equipped && item.rarity.ordinal <= maxRarity.ordinal) {
                     gained += item.scrapRefund
                     false
                 } else true
             }
-            if (gained == 0) return@update s
+            if (gained == 0L) return@update s
             bannerTimer = 2.5f
             s.copy(
                 scrap = s.scrap + gained,
                 inventory = kept,
-                statusBanner = "Eşyalar parçalandı: +$gained Hurda"
+                statusBanner = "Eşyalar parçalandı: +${NumFmt.short(gained)} Hurda"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun setAutoScrapRarity(rarity: ItemRarity?) {
         _state.update { it.copy(autoScrapRarity = rarity) }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
-    /**
-     * Safely merges new items into inventory without EVER dropping equipped or locked items.
-     * Sorts equipped items first, then by rarity & power descending, and auto-scraps any overflow beyond 45.
-     */
     private fun addItemsSafely(
         current: List<GearItem>,
         added: List<GearItem>,
         equippedIds: Set<String>,
-        maxSize: Int = 45
-    ): Pair<List<GearItem>, Int> {
+        maxSize: Int = GameState.MAX_INVENTORY_SIZE
+    ): Pair<List<GearItem>, Long> {
         val combined = current + added
         val protected = combined.filter { it.id in equippedIds || it.locked }
             .sortedWith(compareByDescending<GearItem> { it.rarity.ordinal }.thenByDescending { it.powerScore })
@@ -361,14 +413,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             .sortedWith(compareByDescending<GearItem> { it.rarity.ordinal }.thenByDescending { it.powerScore })
         val freeSlots = (maxSize - protected.size).coerceAtLeast(0)
         val keptFree = free.take(freeSlots)
-        val overflowScrap = free.drop(freeSlots).sumOf { it.scrapRefund }
+        val overflowScrap = free.drop(freeSlots).sumOf { it.scrapRefund.toLong() }
         return Pair(protected + keptFree, overflowScrap)
     }
 
     fun openPendingCrate() {
         _state.update { s ->
             if (s.pendingCrates <= 0) return@update s
-            val item = LootGenerator.generateItem(s.currentZone, s.currentStage)
+            val item = LootGenerator.generateItem(s.currentZone, s.currentStage, prestigeMedals = s.prestigeMedals)
+            sfx.playCrate()
             val auto = s.autoScrapRarity
             if (auto != null && item.rarity.ordinal <= auto.ordinal) {
                 bannerTimer = 2f
@@ -387,7 +440,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun openAllCrates() {
@@ -395,9 +448,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (s.pendingCrates <= 0) return@update s
             val count = s.pendingCrates
             val newItems = mutableListOf<GearItem>()
-            var autoScrapGained = 0
+            var autoScrapGained = 0L
             repeat(count) {
-                val item = LootGenerator.generateItem(s.currentZone, s.currentStage)
+                val item = LootGenerator.generateItem(s.currentZone, s.currentStage, prestigeMedals = s.prestigeMedals)
                 val auto = s.autoScrapRarity
                 if (auto != null && item.rarity.ordinal <= auto.ordinal) {
                     autoScrapGained += item.scrapRefund
@@ -405,6 +458,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     newItems.add(item)
                 }
             }
+            sfx.playCrate()
             val (nextInv, overflowScrap) = addItemsSafely(s.inventory, newItems, s.equippedItemIds())
             val totalScrapGained = autoScrapGained + overflowScrap
             val best = newItems.maxByOrNull { it.rarity.ordinal * 1000 + it.powerScore }
@@ -414,15 +468,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 pendingCrates = 0,
                 scrap = s.scrap + totalScrapGained,
                 inventory = nextInv,
-                statusBanner = "$count sandık açıldı! ${newItems.size} eşya, +$totalScrapGained Hurda"
+                statusBanner = "$count sandık açıldı! ${newItems.size} eşya, +${NumFmt.short(totalScrapGained)} Hurda"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun collectGroundCrate(crateId: Long) {
         _state.update { s ->
             val crate = s.groundCrates.find { it.id == crateId } ?: return@update s
+            sfx.playCrate()
             s.copy(
                 groundCrates = s.groundCrates.filterNot { it.id == crateId },
                 pendingCrates = s.pendingCrates + 1
@@ -434,18 +489,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val nextRarity = rarity.next() ?: return
         _state.update { s ->
             val equipped = s.equippedItemIds()
-            val candidates = s.inventory.filter {
-                it.rarity == rarity && !it.locked && it.id !in equipped
-            }
+            val candidates = s.inventory.filter { it.rarity == rarity && !it.locked && it.id !in equipped }
             if (candidates.size < 3) return@update s
             val consumedIds = candidates.take(3).map { it.id }.toSet()
-            val crafted = LootGenerator.generateItem(
-                zone = s.currentZone,
-                stage = s.currentStage,
-                forcedRarity = nextRarity
-            )
+            val crafted = LootGenerator.generateItem(s.currentZone, s.currentStage, forcedRarity = nextRarity)
             val remaining = s.inventory.filterNot { it.id in consumedIds }
             val (nextInv, overflowScrap) = addItemsSafely(remaining, listOf(crafted), equipped)
+            sfx.playCrate()
             _lastOpenedItem.value = crafted
             bannerTimer = 3f
             s.copy(
@@ -454,28 +504,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 statusBanner = "Sentez Başarılı! ${crafted.name} (${nextRarity.titleTr})"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun synthesizeAll(rarity: ItemRarity) {
         val nextRarity = rarity.next() ?: return
         _state.update { s ->
             val equipped = s.equippedItemIds()
-            val candidates = s.inventory.filter {
-                it.rarity == rarity && !it.locked && it.id !in equipped
-            }
+            val candidates = s.inventory.filter { it.rarity == rarity && !it.locked && it.id !in equipped }
             val pairs = candidates.size / 3
             if (pairs <= 0) return@update s
             val consumedIds = candidates.take(pairs * 3).map { it.id }.toSet()
             val craftedList = List(pairs) {
-                LootGenerator.generateItem(
-                    zone = s.currentZone,
-                    stage = s.currentStage,
-                    forcedRarity = nextRarity
-                )
+                LootGenerator.generateItem(s.currentZone, s.currentStage, forcedRarity = nextRarity)
             }
             val remaining = s.inventory.filterNot { it.id in consumedIds }
             val (nextInv, overflowScrap) = addItemsSafely(remaining, craftedList, equipped)
+            sfx.playCrate()
             bannerTimer = 3f
             s.copy(
                 scrap = s.scrap + overflowScrap,
@@ -483,7 +528,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 statusBanner = "Toplu Sentez: ${pairs}x ${nextRarity.titleTr} üretildi!"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun upgradeItem(itemId: String) {
@@ -492,12 +537,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (item.upgradeLevel >= 10 || s.scrap < item.upgradeCost) return@update s
             s.copy(
                 scrap = s.scrap - item.upgradeCost,
-                inventory = s.inventory.map {
-                    if (it.id == itemId) it.copy(upgradeLevel = it.upgradeLevel + 1) else it
-                }
+                inventory = s.inventory.map { if (it.id == itemId) it.copy(upgradeLevel = it.upgradeLevel + 1) else it }
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun upgradeItemMax(itemId: String) {
@@ -518,13 +561,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 statusBanner = "${item.name} → +${item.upgradeLevel} yükseltildi!"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun rerollItem(itemId: String) {
         _state.update { s ->
             val item = s.inventory.find { it.id == itemId } ?: return@update s
-            val cost = (45 * item.rarity.statMult).toInt()
+            val cost = (45 * item.rarity.statMult).toLong()
             if (s.scrap < cost) return@update s
             val rerolled = LootGenerator.rerollStats(item, s.currentZone, s.currentStage)
             s.copy(
@@ -532,7 +575,69 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 inventory = s.inventory.map { if (it.id == itemId) rerolled else it }
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
+    }
+
+    fun attachWeaponMod(itemId: String, mod: WeaponModType) {
+        _state.update { s ->
+            val item = s.inventory.find { it.id == itemId } ?: return@update s
+            if (item.slot != ItemSlot.WEAPON) return@update s
+            val cost = (600 * item.rarity.statMult).toLong()
+            if (s.scrap < cost) return@update s
+            sfx.playCrate()
+            bannerTimer = 2.5f
+            s.copy(
+                scrap = s.scrap - cost,
+                inventory = s.inventory.map { if (it.id == itemId) it.copy(weaponMod = mod) else it },
+                statusBanner = "${item.name}: ${mod.titleTr} takıldı!"
+            )
+        }
+        saveCurrent()
+    }
+
+    fun canEvacuatePrestige(): Boolean {
+        val s = _state.value
+        return (s.maxUnlockedZone >= 4 && s.maxUnlockedStage >= 4) || (s.endlessMode && s.endlessWave >= 25)
+    }
+
+    fun evacuatePrestige() {
+        if (!canEvacuatePrestige()) return
+        _state.update { s ->
+            val nextMedals = s.prestigeMedals + 1
+            val resetSquad = restoreFrontlineOrder(s.squad).map { h ->
+                h.copy(
+                    level = 1,
+                    xp = 0,
+                    statPoints = nextMedals * 5,
+                    atkPts = 0,
+                    hpPts = 0,
+                    armorPts = 0,
+                    critPts = 0,
+                    currentHp = h.heroClass.baseHp
+                )
+            }
+            sfx.playCrate()
+            bannerTimer = 4.5f
+            s.copy(
+                prestigeMedals = nextMedals,
+                scrap = 250L * nextMedals,
+                currentZone = 0,
+                currentStage = 0,
+                maxUnlockedZone = 0,
+                maxUnlockedStage = 0,
+                endlessMode = false,
+                endlessWave = 1,
+                waveInStage = 1,
+                killsInWave = 0,
+                killsNeededForWave = 5,
+                enemies = emptyList(),
+                projectiles = emptyList(),
+                particles = emptyList(),
+                squad = resetSquad,
+                statusBanner = "🚁 TAHLİYE TAMAMLANDI! Madalya #$nextMedals (+%${nextMedals * 50} Güç & Hurda)"
+            )
+        }
+        saveCurrent()
     }
 
     fun buyPerk(perk: PerkType) {
@@ -540,7 +645,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val curLvl = s.perks[perk] ?: 0
             if (curLvl >= perk.maxLevel) return@update s
             if (perk == PerkType.SQUAD_SLOT_3 && (s.perks[PerkType.SQUAD_SLOT_2] ?: 0) == 0) return@update s
-            val cost = perk.costForNext(curLvl)
+            val cost = perk.costForNext(curLvl).toLong()
             if (s.scrap < cost) return@update s
             val nextLvl = curLvl + 1
             val nextPerks = s.perks.toMutableMap().apply { put(perk, nextLvl) }
@@ -553,14 +658,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 statusBanner = if (perk == PerkType.SPEED_UNLOCK) "Oyun hızı ${nextSpeed}x yapıldı!" else "${perk.titleTr} açıldı!"
             )
         }
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun selectStage(zone: Int, stage: Int, endless: Boolean = false) {
         _state.update { s ->
             val items = s.itemMap()
+            val orderedSquad = restoreFrontlineOrder(s.squad)
             s.copy(
-                currentZone = zone.coerceIn(0, 2),
+                currentZone = zone.coerceIn(0, 4),
                 currentStage = stage.coerceIn(0, 4),
                 endlessMode = endless,
                 endlessWave = if (endless) 1 else s.endlessWave,
@@ -569,11 +675,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 killsNeededForWave = 5,
                 enemies = emptyList(),
                 projectiles = emptyList(),
-                squad = s.squad.map { it.copy(currentHp = it.maxHp(items, s.combatBonusPct)) }
+                particles = emptyList(),
+                squad = orderedSquad.map { it.copy(currentHp = it.maxHp(items, s.combatBonusPct)) }
             )
         }
         spawnCooldown = 0.3f
-        repo.save(_state.value)
+        saveCurrent()
     }
 
     fun cycleGameSpeed() {
@@ -589,6 +696,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleAutoAdvance() {
         _state.update { it.copy(autoAdvance = !it.autoAdvance) }
+    }
+
+    fun toggleSound() {
+        _state.update { s ->
+            val next = !s.soundEnabled
+            sfx.enabled = next
+            s.copy(soundEnabled = next)
+        }
+        saveCurrent()
+    }
+
+    private fun restoreFrontlineOrder(squad: List<HeroState>): List<HeroState> {
+        val tankIdx = squad.indexOfFirst { it.heroClass == HeroClass.SOLDIER }
+        if (tankIdx <= 0) return squad
+        val mutable = squad.toMutableList()
+        val tank = mutable.removeAt(tankIdx)
+        mutable.add(0, tank)
+        return mutable
+    }
+
+    private fun saveCurrent() {
+        val s = _state.value
+        if (s.isCreated) {
+            repo.save(s.activeSlot, s)
+        }
     }
 
     // ---- Core Real-time Simulation Tick ----
@@ -616,6 +748,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             val adrenalineTimer = (s.adrenalineTimer - dt).coerceAtLeast(0f)
             val adrenalineMult = if (adrenalineTimer > 0f) 1.45f else 1.0f
+            val gearScrapPct = s.squad.sumOf { it.scrapBonusPct(items).toDouble() }.toFloat()
 
             val enemies = s.enemies.toMutableList()
             val floating = s.floatingTexts.mapNotNull { ft ->
@@ -626,16 +759,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val nextLife = p.life - dt
                 if (nextLife <= 0f) null else p.copy(life = nextLife)
             }.toMutableList()
+            val particles = s.particles.mapNotNull { pt ->
+                val nextLife = pt.life - dt
+                if (nextLife <= 0f) null else pt.copy(
+                    x = pt.x + pt.vx * dt,
+                    y = pt.y + pt.vy * dt,
+                    vy = pt.vy + 0.9f * dt,
+                    life = nextLife
+                )
+            }.toMutableList()
             val groundCrates = s.groundCrates.map { it.copy(age = it.age + dt) }.toMutableList()
 
-            // Auto-collect & truly auto-open ground crates if perk unlocked (or collect after 8s)
+            // Auto-collect & truly auto-open ground crates
             val crateIter = groundCrates.iterator()
             while (crateIter.hasNext()) {
                 val c = crateIter.next()
                 if (s.autoOpenCrates || c.age > 8f) {
                     crateIter.remove()
                     if (s.autoOpenCrates) {
-                        val dropped = LootGenerator.generateItem(curZone, curStage, forcedRarity = c.rarity)
+                        val dropped = LootGenerator.generateItem(curZone, curStage, forcedRarity = c.rarity, prestigeMedals = s.prestigeMedals)
                         val auto = s.autoScrapRarity
                         if (auto != null && dropped.rarity.ordinal <= auto.ordinal) {
                             scrap += dropped.scrapRefund
@@ -661,6 +803,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     enemies.add(spawnEnemy(curZone, curStage, s.endlessMode, endlessWave, forceBoss = true))
                     statusBanner = "BOSS GELDİ: ${Zones.all[curZone].bossNameTr}!"
                     bannerTimer = 3.5f
+                    sfx.playBoss()
                     spawnCooldown = 2.4f
                 } else if (!isBossWave || enemies.size < 3) {
                     enemies.add(spawnEnemy(curZone, curStage, s.endlessMode, endlessWave, forceBoss = false))
@@ -668,19 +811,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            // Update squad timers, attacks & skills (with realistic engagement ranges so combat happens visibly on-screen!)
-            val squad = s.squad.toMutableList()
+            var squad = s.squad.toMutableList()
             var nextAdrenaline = adrenalineTimer
             var xpToAward = 0
             val frontLineX = 0.28f
 
             for (i in squad.indices) {
                 var h = squad[i]
+                if (h.currentHp <= 0) continue
                 val maxHp = h.maxHp(items, s.combatBonusPct)
+                val spdMult = h.attackSpeedMult(items) * adrenalineMult
                 h = h.copy(
                     attackFlash = (h.attackFlash - dt * 4f).coerceAtLeast(0f),
                     shieldTimer = (h.shieldTimer - dt).coerceAtLeast(0f),
-                    attackTimer = h.attackTimer - dt * h.heroClass.attacksPerSec * adrenalineMult,
+                    attackTimer = h.attackTimer - dt * h.heroClass.attacksPerSec * spdMult,
                     skill1Timer = h.skill1Timer - dt,
                     skill2Timer = if (s.secondSkillUnlocked) h.skill2Timer - dt else h.skill2Timer
                 )
@@ -694,17 +838,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val inRangeIndices = enemies.indices.filter { enemies[it].x <= attackRangeX }
 
-                // Skill 1 trigger
+                // Skill 1
                 if (h.skill1Timer <= 0f && inRangeIndices.isNotEmpty()) {
                     val skillMult = 1f + (h.skill1Level - 1) * 0.14f
+                    sfx.playSkill()
                     when (h.heroClass) {
                         HeroClass.SOLDIER -> {
                             val heal = (maxHp * 0.25f * skillMult).toInt()
-                            h = h.copy(
-                                currentHp = (h.currentHp + heal).coerceAtMost(maxHp),
-                                shieldTimer = 4.0f
-                            )
-                            floating.add(FloatingText(nextId(), heroX.coerceIn(0.14f, 0.82f), 0.35f, "+$heal KALKAN", DeadBarColors.TacticalCyan))
+                            h = h.copy(currentHp = (h.currentHp + heal).coerceAtMost(maxHp), shieldTimer = 4.0f)
+                            floating.add(FloatingText(nextId(), heroX.coerceIn(0.14f, 0.82f), 0.35f, "+${NumFmt.short(heal)} KALKAN", DeadBarColors.TacticalCyan))
                         }
                         HeroClass.SNIPER -> {
                             val targetIdx = inRangeIndices.minByOrNull { enemies[it].x }
@@ -713,7 +855,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 val target = enemies[targetIdx]
                                 enemies[targetIdx] = target.copy(hp = target.hp - dmg, hitFlash = 1f)
                                 projectiles.add(ProjectileFx(nextId(), heroX + 0.05f, target.x, 0.52f, DeadBarColors.Amber))
-                                floating.add(FloatingText(nextId(), target.x.coerceIn(0.18f, 0.80f), 0.30f, "HEADSHOT $dmg!", DeadBarColors.Amber))
+                                spawnHitParticles(particles, target.x, 0.62f, DeadBarColors.Amber, 4)
+                                floating.add(FloatingText(nextId(), target.x.coerceIn(0.18f, 0.80f), 0.30f, "HEADSHOT ${NumFmt.short(dmg)}!", DeadBarColors.Amber))
                             }
                         }
                         HeroClass.MEDIC -> {
@@ -733,15 +876,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             val avgX = inRangeIndices.map { enemies[it].x }.average().toFloat().coerceIn(0.42f, 0.76f)
                             projectiles.add(ProjectileFx(nextId(), heroX + 0.05f, avgX, 0.45f, DeadBarColors.RustOrange, 0.35f, isAoe = true))
-                            floating.add(FloatingText(nextId(), avgX.coerceIn(0.22f, 0.78f), 0.28f, "MOLOTOF -$dmg!", DeadBarColors.RustOrange))
+                            spawnHitParticles(particles, avgX, 0.62f, DeadBarColors.RustOrange, 5)
+                            floating.add(FloatingText(nextId(), avgX.coerceIn(0.22f, 0.78f), 0.28f, "MOLOTOF -${NumFmt.short(dmg)}", DeadBarColors.RustOrange))
                         }
                     }
                     h = h.copy(skill1Timer = h.heroClass.skill1Cooldown, attackFlash = 1f)
                 }
 
-                // Skill 2 trigger (when unlocked)
+                // Skill 2
                 if (s.secondSkillUnlocked && h.skill2Timer <= 0f && inRangeIndices.isNotEmpty()) {
                     val skillMult = 1f + (h.skill2Level - 1) * 0.14f
+                    sfx.playSkill()
                     when (h.heroClass) {
                         HeroClass.SOLDIER -> {
                             val dmg = (h.atk(items, s.combatBonusPct) * 1.8f * skillMult * adrenalineMult).toInt()
@@ -750,7 +895,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 enemies[idx] = e.copy(hp = e.hp - dmg, x = (e.x + 0.10f).coerceAtMost(0.88f), hitFlash = 1f)
                             }
                             projectiles.add(ProjectileFx(nextId(), heroX + 0.05f, 0.52f, 0.56f, DeadBarColors.Amber, 0.3f, isAoe = true))
-                            floating.add(FloatingText(nextId(), 0.48f, 0.30f, "POMPALI -$dmg!", DeadBarColors.Amber))
+                            floating.add(FloatingText(nextId(), 0.48f, 0.30f, "POMPALI -${NumFmt.short(dmg)}", DeadBarColors.Amber))
                         }
                         HeroClass.SNIPER -> {
                             val dmg = (h.atk(items, s.combatBonusPct) * 1.55f * skillMult * adrenalineMult).toInt()
@@ -758,7 +903,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 enemies[k] = enemies[k].copy(hp = enemies[k].hp - dmg, hitFlash = 1f)
                             }
                             projectiles.add(ProjectileFx(nextId(), heroX + 0.05f, 0.88f, 0.52f, DeadBarColors.TacticalCyan, 0.3f))
-                            floating.add(FloatingText(nextId(), 0.58f, 0.30f, "DELİCİ -$dmg", DeadBarColors.TacticalCyan))
+                            floating.add(FloatingText(nextId(), 0.58f, 0.30f, "DELİCİ -${NumFmt.short(dmg)}", DeadBarColors.TacticalCyan))
                         }
                         HeroClass.MEDIC -> {
                             nextAdrenaline = 5.0f
@@ -770,16 +915,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             if (targetIdx != null) {
                                 val t = enemies[targetIdx]
                                 enemies[targetIdx] = t.copy(hp = t.hp - dmg, hitFlash = 1f)
-                                scrap += (6 * skillMult).toInt()
+                                scrap += (6 * skillMult).toLong()
                                 projectiles.add(ProjectileFx(nextId(), heroX + 0.05f, t.x, 0.54f, DeadBarColors.RustOrange))
-                                floating.add(FloatingText(nextId(), t.x.coerceIn(0.18f, 0.80f), 0.32f, "TARET -$dmg", DeadBarColors.RustOrange))
+                                floating.add(FloatingText(nextId(), t.x.coerceIn(0.18f, 0.80f), 0.32f, "TARET -${NumFmt.short(dmg)}", DeadBarColors.RustOrange))
                             }
                         }
                     }
                     h = h.copy(skill2Timer = h.heroClass.skill2Cooldown, attackFlash = 1f)
                 }
 
-                // Basic attack
+                // Basic attack + lifesteal
                 if (h.attackTimer <= 0f && inRangeIndices.isNotEmpty()) {
                     val targetIdx = inRangeIndices.minByOrNull { enemies[it].x }
                     if (targetIdx != null) {
@@ -788,6 +933,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         val rawDmg = (h.atk(items, s.combatBonusPct) * adrenalineMult * (if (isCrit) 1.85f else 1f)).toInt()
                         val dmg = rawDmg.coerceAtLeast(1)
                         enemies[targetIdx] = target.copy(hp = target.hp - dmg, hitFlash = 0.7f)
+
+                        if (isCrit) sfx.playCrit() else sfx.playShot()
+
+                        val ls = h.lifestealPct(items)
+                        if (ls > 0 && h.currentHp < maxHp) {
+                            val heal = (dmg * ls / 100).coerceAtLeast(1)
+                            h = h.copy(currentHp = (h.currentHp + heal).coerceAtMost(maxHp))
+                        }
+
                         projectiles.add(
                             ProjectileFx(
                                 id = nextId(),
@@ -797,12 +951,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 color = if (isCrit) DeadBarColors.Amber else Color(0xFFE0E5DC)
                             )
                         )
+                        spawnHitParticles(particles, target.x, 0.65f, if (isCrit) DeadBarColors.Amber else DeadBarColors.BloodRed, 3)
                         floating.add(
                             FloatingText(
                                 id = nextId(),
                                 x = (target.x + (Random.nextFloat() - 0.5f) * 0.04f).coerceIn(0.16f, 0.82f),
                                 y = 0.40f,
-                                text = if (isCrit) "$dmg!" else "$dmg",
+                                text = if (isCrit) "${NumFmt.short(dmg)}!" else NumFmt.short(dmg),
                                 color = if (isCrit) DeadBarColors.Amber else DeadBarColors.TextPrimary
                             )
                         )
@@ -812,7 +967,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 squad[i] = h
             }
 
-            // Update enemies (movement, burn DoT, attacks, death)
+            // Update enemies (movement, ranged spitter, burn DoT, attacks, death)
             val survivingEnemies = mutableListOf<EnemyEntity>()
             val diff = stageDifficulty(curZone, curStage, s.endlessMode, endlessWave)
             for (rawE in enemies) {
@@ -824,26 +979,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (e.hp <= 0) {
                     totalKills += 1
                     killsInWave += 1
-                    val baseScrap = (if (e.isBoss) 75 else 7) * diff * (1f + s.scrapBonusPct)
-                    val gainedScrap = baseScrap.roundToInt().coerceAtLeast(5)
+                    val baseScrap = (if (e.isBoss) 80 else 7) * diff * (1f + s.scrapBonusPct + gearScrapPct)
+                    val gainedScrap = baseScrap.toLong().coerceAtLeast(5L)
                     scrap += gainedScrap
-                    xpToAward += ((if (e.isBoss) 90 else 11) * diff).roundToInt()
+                    xpToAward += ((if (e.isBoss) 95 else 11) * diff).roundToInt()
 
-                    // Drop crate chance
                     val crateChance = if (e.isBoss) 100 else 22
                     if (Random.nextInt(100) < crateChance) {
-                        val dropRarity = LootGenerator.rollRarity(curZone, curStage, e.isBoss)
+                        val dropRarity = LootGenerator.rollRarity(curZone, curStage, e.isBoss, s.prestigeMedals)
                         groundCrates.add(GroundCrate(nextId(), e.x.coerceIn(0.34f, 0.84f), dropRarity))
                     }
-                    floating.add(FloatingText(nextId(), e.x.coerceIn(0.18f, 0.80f), 0.50f, "+$gainedScrap Hurda", DeadBarColors.Khaki))
+                    spawnHitParticles(particles, e.x, 0.64f, DeadBarColors.BloodRed, 5)
+                    floating.add(FloatingText(nextId(), e.x.coerceIn(0.18f, 0.80f), 0.50f, "+${NumFmt.short(gainedScrap)} Hurda", DeadBarColors.Khaki))
                     continue
                 }
 
-                // Move left toward frontline
-                if (e.x > frontLineX + 0.05f) {
-                    e = e.copy(x = (e.x - e.moveSpeed * dt).coerceAtLeast(frontLineX + 0.05f))
+                val stopX = if (e.kind == EnemyKind.SPITTER) 0.56f else (frontLineX + 0.05f)
+                if (e.x > stopX) {
+                    e = e.copy(x = (e.x - e.moveSpeed * dt).coerceAtLeast(stopX))
                 } else {
-                    // Attack frontline hero (index 0)
                     val nextAtk = e.attackTimer - dt
                     if (nextAtk <= 0f && squad.isNotEmpty()) {
                         val front = squad[0]
@@ -852,8 +1006,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         val taken = ((e.damage - armor * 0.55f) * shieldMult).toInt().coerceAtLeast(2)
                         val newHp = (front.currentHp - taken).coerceAtLeast(0)
                         squad[0] = front.copy(currentHp = newHp)
-                        floating.add(FloatingText(nextId(), 0.24f, 0.42f, "-$taken", DeadBarColors.BloodRed))
-                        e = e.copy(attackTimer = if (e.kind == EnemyKind.RUNNER) 0.85f else 1.25f)
+                        if (e.kind == EnemyKind.SPITTER) {
+                            projectiles.add(ProjectileFx(nextId(), e.x, frontLineX, 0.54f, DeadBarColors.ToxicGreen))
+                        }
+                        floating.add(FloatingText(nextId(), 0.24f, 0.42f, "-${NumFmt.short(taken)}", DeadBarColors.BloodRed))
+                        e = e.copy(attackTimer = when (e.kind) {
+                            EnemyKind.WOLF -> 0.72f
+                            EnemyKind.RUNNER -> 0.85f
+                            EnemyKind.SPITTER -> 1.55f
+                            else -> 1.25f
+                        })
                     } else {
                         e = e.copy(attackTimer = nextAtk)
                     }
@@ -861,13 +1023,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 survivingEnemies.add(e)
             }
 
-            // Award XP to squad & passive out-of-combat regen
+            // Award XP & gentle regen
             for (i in squad.indices) {
                 var h = squad[i]
-                if (xpToAward > 0) {
-                    h = addXpToHero(h, xpToAward, items, s.combatBonusPct)
-                }
-                // Gentle passive regen so early game feels smooth
+                if (xpToAward > 0) h = addXpToHero(h, xpToAward, items, s.combatBonusPct)
                 val maxHp = h.maxHp(items, s.combatBonusPct)
                 if (h.currentHp > 0 && h.currentHp < maxHp) {
                     val regen = (maxHp * 0.015f * dt).toInt()
@@ -876,19 +1035,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 squad[i] = h
             }
 
-            // Check squad wipe -> retreat & heal cleanly (no punishing permadeath)
+            // Squad wipe -> retreat, heal & RESTORE Tank to frontline!
             val allDead = squad.all { it.currentHp <= 0 }
             if (allDead) {
-                for (i in squad.indices) {
-                    val maxHp = squad[i].maxHp(items, s.combatBonusPct)
-                    squad[i] = squad[i].copy(currentHp = maxHp)
-                }
+                squad = restoreFrontlineOrder(squad).map {
+                    it.copy(currentHp = it.maxHp(items, s.combatBonusPct))
+                }.toMutableList()
                 survivingEnemies.clear()
                 killsInWave = 0
                 statusBanner = "Ekip geri çekildi ve toparlandı! Güçlenip tekrar dene."
                 bannerTimer = 3.5f
             } else if (squad[0].currentHp <= 0 && squad.size > 1) {
-                // Swap alive hero to front if tank fell briefly, revive fallen at 40% after wave
                 val aliveIdx = squad.indexOfFirst { it.currentHp > 0 }
                 if (aliveIdx > 0) {
                     val tmp = squad[0]
@@ -897,7 +1054,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            // Check wave/stage completion
+            // Wave / stage completion
             val waveCleared = if (isBossWave) {
                 killsInWave >= 1 && survivingEnemies.none { it.isBoss }
             } else {
@@ -906,13 +1063,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             if (waveCleared) {
                 killsInWave = 0
-                // Revive/top up squad slightly between waves
-                for (i in squad.indices) {
-                    val maxHp = squad[i].maxHp(items, s.combatBonusPct)
-                    val nextHp = if (squad[i].currentHp <= 0) (maxHp * 0.5f).toInt()
-                    else (squad[i].currentHp + (maxHp * 0.2f).toInt()).coerceAtMost(maxHp)
-                    squad[i] = squad[i].copy(currentHp = nextHp)
-                }
+                squad = restoreFrontlineOrder(squad).map { hero ->
+                    val maxHp = hero.maxHp(items, s.combatBonusPct)
+                    val nextHp = if (hero.currentHp <= 0) (maxHp * 0.6f).toInt()
+                    else (hero.currentHp + (maxHp * 0.25f).toInt()).coerceAtMost(maxHp)
+                    hero.copy(currentHp = nextHp)
+                }.toMutableList()
 
                 if (s.endlessMode) {
                     endlessWave += 1
@@ -921,7 +1077,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     waveInStage += 1
                     killsNeeded = if (curStage == 4 && waveInStage == 5) 1 else 5 + curZone
                 } else {
-                    // Stage Cleared!
                     waveInStage = 1
                     killsNeeded = 5 + curZone
                     val nextStageIdx = curStage + 1
@@ -935,7 +1090,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             statusBanner = "Aşama Geçildi! Bölge ${Zones.stageLabel(curZone, curStage)}"
                             bannerTimer = 3f
                         }
-                    } else if (curZone < 2) {
+                    } else if (curZone < 4) {
                         val nextZoneIdx = curZone + 1
                         if (nextZoneIdx > maxZone) {
                             maxZone = nextZoneIdx
@@ -948,7 +1103,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             bannerTimer = 4f
                         }
                     } else {
-                        statusBanner = "BÖLGE 3 TEMİZLENDİ! Sonsuz Gece modu hazır!"
+                        statusBanner = "TÜM 5 BÖLGE TEMİZLENDİ! Sonsuz Gece & Tahliye hazır!"
                         bannerTimer = 4.5f
                     }
                 }
@@ -975,10 +1130,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 groundCrates = groundCrates,
                 floatingTexts = floating.takeLast(14),
                 projectiles = projectiles.takeLast(10),
+                particles = particles.takeLast(28),
                 adrenalineTimer = nextAdrenaline,
                 scrollOffset = nextScroll,
                 animTick = s.animTick + 1,
                 statusBanner = statusBanner
+            )
+        }
+    }
+
+    private fun spawnHitParticles(list: MutableList<ImpactParticle>, x: Float, y: Float, color: Color, count: Int) {
+        repeat(count) {
+            list.add(
+                ImpactParticle(
+                    id = nextId(),
+                    x = x,
+                    y = y,
+                    vx = (Random.nextFloat() - 0.5f) * 0.28f,
+                    vy = -Random.nextFloat() * 0.35f - 0.1f,
+                    color = color,
+                    life = 0.32f + Random.nextFloat() * 0.2f
+                )
             )
         }
     }
@@ -1008,15 +1180,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val roll = Random.nextInt(100)
         val kind = when {
-            zone >= 1 && roll < 22 -> EnemyKind.HAZMAT
-            roll < 52 -> EnemyKind.RUNNER
+            zone >= 3 && roll < 22 -> EnemyKind.WOLF
+            zone >= 2 && roll < 40 -> EnemyKind.SPITTER
+            zone >= 1 && roll < 58 -> EnemyKind.HAZMAT
+            roll < 78 -> EnemyKind.RUNNER
             else -> EnemyKind.WALKER
         }
         val (hpMult, dmgMult, speed) = when (kind) {
             EnemyKind.WALKER -> Triple(1.0f, 1.0f, 0.075f)
             EnemyKind.RUNNER -> Triple(0.75f, 1.1f, 0.135f)
             EnemyKind.HAZMAT -> Triple(1.65f, 1.25f, 0.06f)
-            EnemyKind.BOSS -> Triple(4.0f, 2.0f, 0.055f)
+            EnemyKind.SPITTER -> Triple(0.9f, 1.35f, 0.08f)
+            EnemyKind.WOLF -> Triple(0.85f, 1.3f, 0.165f)
+            EnemyKind.BOSS -> Triple(4.0f, 2.0f, 0.065f)
         }
         val hp = (48 * diff * hpMult).roundToInt().coerceAtLeast(28)
         return EnemyEntity(
@@ -1036,7 +1212,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             (2.8 * Math.pow(1.16, (endlessWave - 1).coerceAtLeast(0).toDouble())).toFloat()
         } else {
             val totalStage = zone * 5 + stage
-            1.0f + totalStage * 0.34f + (totalStage * totalStage) * 0.03f
+            1.0f + totalStage * 0.36f + (totalStage * totalStage) * 0.045f
         }
     }
 

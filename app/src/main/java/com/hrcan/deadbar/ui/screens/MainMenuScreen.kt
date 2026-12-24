@@ -4,8 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,10 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hrcan.deadbar.model.EnemyKind
-import com.hrcan.deadbar.model.GameState
-import com.hrcan.deadbar.model.HeroClass
-import com.hrcan.deadbar.model.Zones
+import com.hrcan.deadbar.model.*
 import com.hrcan.deadbar.ui.sprites.PixelSpriteCanvas
 import com.hrcan.deadbar.ui.sprites.PixelSprites
 import com.hrcan.deadbar.ui.theme.DeadBarColors
@@ -31,13 +31,14 @@ import kotlin.math.sin
 
 @Composable
 fun MainMenuScreen(
-    state: GameState,
-    onContinue: () -> Unit,
-    onNewGame: () -> Unit,
+    slots: List<SaveSlotSummary>,
+    onContinueSlot: (Int) -> Unit,
+    onNewGameInSlot: (Int) -> Unit,
+    onDeleteSlot: (Int) -> Unit,
     onExit: () -> Unit
 ) {
     var animTick by remember { mutableIntStateOf(0) }
-    var showNewGameConfirm by remember { mutableStateOf(false) }
+    var slotPendingDelete by remember { mutableStateOf<SaveSlotSummary?>(null) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -47,7 +48,6 @@ fun MainMenuScreen(
     }
 
     val walkFrame = (animTick / 4) % 2
-    val hasSave = state.isCreated && state.squad.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -59,26 +59,23 @@ fun MainMenuScreen(
             )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Top Title Block
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 12.dp)
-        ) {
+        // Title
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "DEADBAR",
                 color = DeadBarColors.Amber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 36.sp,
+                fontSize = 34.sp,
                 letterSpacing = 5.sp
             )
-            Spacer(Modifier.height(4.dp))
             Text(
-                text = "16-BIT ZOMBİ HAYATTA KALMA ŞERİDİ • v0.3",
+                text = "16-BIT DAYZ ZOMBİ HAYATTA KALMA • v0.4",
                 color = DeadBarColors.TextSecondary,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
@@ -86,32 +83,24 @@ fun MainMenuScreen(
             )
         }
 
-        // Live 16-bit DayZ Diorama Banner
+        // Live 16-bit Diorama Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp)
+                .height(155.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .border(1.5.dp, DeadBarColors.BorderHighlight, RoundedCornerShape(14.dp))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val groundY = h * 0.76f
+                val groundY = h * 0.78f
                 val scroll = (animTick * 4.5f) % 10000f
                 val pulse = 0.7f + 0.3f * sin(animTick * 0.25f)
 
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFF1A1217), Color(0xFF2F1F24))),
-                    size = Size(w, groundY)
-                )
-                drawCircle(
-                    color = DeadBarColors.BloodRed.copy(alpha = 0.28f * pulse),
-                    radius = h * 0.14f,
-                    center = Offset(w * 0.84f, h * 0.24f)
-                )
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF1A1217), Color(0xFF2F1F24))), size = Size(w, groundY))
+                drawCircle(DeadBarColors.BloodRed.copy(alpha = 0.30f * pulse), h * 0.14f, Offset(w * 0.84f, h * 0.24f))
 
-                // Ruined skyline silhouette
                 val bStep = 115f
                 val bOff = (scroll * 0.3f) % (bStep * 3f)
                 var bx = -bOff - bStep
@@ -123,24 +112,11 @@ fun MainMenuScreen(
                         else -> h * 0.34f
                     }
                     drawRect(Color(0xFF12181A), Offset(bx, groundY - bh), Size(64f, bh))
-                    if (idx % 2 == 0) {
-                        drawRect(Color(0x55D9A44E), Offset(bx + 14f, groundY - bh + 18f), Size(10f, 8f))
-                    }
+                    if (idx % 2 == 0) drawRect(Color(0x55D9A44E), Offset(bx + 14f, groundY - bh + 18f), Size(10f, 8f))
                     bx += bStep
                     idx++
                 }
 
-                // Pine silhouettes
-                val tStep = 64f
-                val tOff = (scroll * 0.7f) % tStep
-                var tx = -tOff
-                while (tx < w + tStep) {
-                    drawRect(Color(0xFF1A291E), Offset(tx + 8f, groundY - h * 0.20f), Size(22f, h * 0.15f))
-                    drawRect(Color(0xFF233827), Offset(tx + 14f, groundY - h * 0.27f), Size(10f, h * 0.08f))
-                    tx += tStep
-                }
-
-                // Road
                 drawRect(Color(0xFF252A28), Offset(0f, groundY), Size(w, h - groundY))
                 val rOff = (scroll * 1.4f) % 64f
                 var rx = -rOff
@@ -149,197 +125,195 @@ fun MainMenuScreen(
                     rx += 64f
                 }
 
-                val px = (h * 0.032f).coerceIn(3.8f, 5.4f)
+                val px = (h * 0.034f).coerceIn(3.6f, 5.0f)
                 val spriteSize = px * 16f
-                val classesToShow = if (hasSave) state.squad.map { it.heroClass } else listOf(
-                    HeroClass.SOLDIER, HeroClass.SNIPER, HeroClass.ENGINEER
-                )
-                classesToShow.forEachIndexed { i, cls ->
-                    val hx = w * (0.09f + i * 0.14f)
+                listOf(HeroClass.SOLDIER, HeroClass.SNIPER, HeroClass.ENGINEER).forEachIndexed { i, cls ->
+                    val hx = w * (0.07f + i * 0.14f)
                     val hy = groundY - spriteSize + 4f
-                    with(PixelSprites) {
-                        drawMatrix(heroMatrix(cls, walkFrame), Offset(hx, hy), px)
-                    }
+                    drawOval(Color(0x66000000), Offset(hx + 8f, groundY - 3f), Size(spriteSize * 0.7f, 7f))
+                    with(PixelSprites) { drawMatrix(heroMatrix(cls, walkFrame), Offset(hx, hy), px) }
                 }
-                // Advancing zombies on the right
-                val z1X = w * 0.68f
-                val z2X = w * 0.82f
                 with(PixelSprites) {
-                    drawMatrix(enemyMatrix(EnemyKind.WALKER, walkFrame), Offset(z1X, groundY - spriteSize + 4f), px)
-                    drawMatrix(enemyMatrix(EnemyKind.HAZMAT, (walkFrame + 1) % 2), Offset(z2X, groundY - spriteSize + 4f), px)
+                    drawMatrix(enemyMatrix(EnemyKind.WOLF, walkFrame), Offset(w * 0.63f, groundY - spriteSize + 4f), px)
+                    drawMatrix(enemyMatrix(EnemyKind.SPITTER, (walkFrame + 1) % 2), Offset(w * 0.80f, groundY - spriteSize + 4f), px)
                 }
             }
         }
 
-        // Saved Squad Summary Card (if save exists)
-        if (hasSave) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
-                border = BorderStroke(1.dp, DeadBarColors.Amber.copy(alpha = 0.55f)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // 3 Independent Save Slots
+        Text(
+            text = "OYUN KAYIT SLOTLARI (3 BAĞIMSIZ OYUN)",
+            color = DeadBarColors.Amber,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+
+        slots.forEach { slot ->
+            if (slot.exists) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgCard),
+                    border = BorderStroke(1.dp, DeadBarColors.Amber.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onContinueSlot(slot.slotIndex) }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0E1416))
-                            .border(1.dp, DeadBarColors.BorderMuted, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        PixelSpriteCanvas(
-                            matrix = PixelSprites.emblemMatrix(state.emblem),
-                            modifier = Modifier.size(34.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0E1416))
+                                .border(1.dp, DeadBarColors.BorderMuted, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PixelSpriteCanvas(PixelSprites.emblemMatrix(slot.emblem), Modifier.size(32.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "SLOT ${slot.slotIndex + 1} • ${slot.squadName}",
+                                    color = DeadBarColors.Amber,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1
+                                )
+                                if (slot.prestigeMedals > 0) {
+                                    Text("🚁${slot.prestigeMedals}", color = DeadBarColors.RarityMythic, fontSize = 11.sp)
+                                }
+                            }
+                            Text(
+                                text = "${slot.zoneLabel} • ${slot.squadSize} Kişi (Sv.${slot.maxLevel}) • ${NumFmt.short(slot.totalKills)} Zombi",
+                                color = DeadBarColors.TextSecondary,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "${NumFmt.short(slot.scrap)} Hurda",
+                                color = DeadBarColors.TextDim,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Button(
+                                onClick = { onContinueSlot(slot.slotIndex) },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.Amber, contentColor = Color.Black),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("DEVAM ET", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                            Text(
+                                text = "Slotu Sil",
+                                color = DeadBarColors.BloodRed.copy(alpha = 0.85f),
+                                fontSize = 10.sp,
+                                modifier = Modifier.clickable { slotPendingDelete = slot }
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.squadName,
-                            color = DeadBarColors.Amber,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        val zoneText = if (state.endlessMode) "Sonsuz Gece #${state.endlessWave}"
-                        else "Bölge ${Zones.stageLabel(state.currentZone, state.currentStage)}"
-                        val maxLvl = state.squad.maxOfOrNull { it.level } ?: 1
-                        Text(
-                            text = "$zoneText • ${state.squad.size} Kişi (Sv.$maxLvl) • ${state.totalKills} Zombi",
-                            color = DeadBarColors.TextSecondary,
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            text = "${state.scrap} Hurda • ${state.inventory.size} Ekipman",
-                            color = DeadBarColors.TextDim,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
-                        )
+                }
+            } else {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = DeadBarColors.BgSurface),
+                    border = BorderStroke(1.dp, DeadBarColors.BorderMuted),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNewGameInSlot(slot.slotIndex) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "SLOT ${slot.slotIndex + 1} — BOŞ",
+                                color = DeadBarColors.TextPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = "Diğer kayıtların silinmeden yeni oyun başlat.",
+                                color = DeadBarColors.TextDim,
+                                fontSize = 11.sp
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onNewGameInSlot(slot.slotIndex) },
+                            border = BorderStroke(1.dp, DeadBarColors.ToxicGreen),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text("+ YENİ OYUN", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
                     }
                 }
             }
-        } else {
+        }
+
+        // Exit Button
+        OutlinedButton(
+            onClick = onExit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, DeadBarColors.BloodRed.copy(alpha = 0.65f))
+        ) {
             Text(
-                text = "Kayıtlı ekip bulunamadı. Yeni bir hayatta kalma ekibi kur!",
-                color = DeadBarColors.TextSecondary,
-                fontSize = 12.sp
+                text = "ÇIKIŞ",
+                color = DeadBarColors.BloodRed,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                letterSpacing = 1.2.sp
             )
         }
 
-        // Main Action Buttons: DEVAM ET / YENİ OYUN / ÇIKIŞ
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (hasSave) {
-                Button(
-                    onClick = onContinue,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DeadBarColors.Amber,
-                        contentColor = Color(0xFF14110B)
-                    )
-                ) {
-                    Text(
-                        text = "DEVAM ET",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
-                        letterSpacing = 1.5.sp
-                    )
-                }
-            }
-
-            Button(
-                onClick = {
-                    if (hasSave) showNewGameConfirm = true else onNewGame()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (hasSave) DeadBarColors.BgCardElevated else DeadBarColors.Amber,
-                    contentColor = if (hasSave) DeadBarColors.TextPrimary else Color(0xFF14110B)
-                ),
-                border = if (hasSave) BorderStroke(1.dp, DeadBarColors.BorderHighlight) else null
-            ) {
-                Text(
-                    text = "YENİ OYUN",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.2.sp
-                )
-            }
-
-            OutlinedButton(
-                onClick = onExit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, DeadBarColors.BloodRed.copy(alpha = 0.65f))
-            ) {
-                Text(
-                    text = "ÇIKIŞ",
-                    color = DeadBarColors.BloodRed,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    letterSpacing = 1.2.sp
-                )
-            }
-        }
-
         Text(
-            text = "Tamamen yerel • Reklamsız • Arka planda otomatik devam",
+            text = "3 Bağımsız Kayıt • 8 Ekipman Slotu • 200 Depo • 8-Bit SFX",
             color = DeadBarColors.TextDim,
             fontSize = 10.sp,
             fontFamily = FontFamily.Monospace
         )
     }
 
-    if (showNewGameConfirm) {
+    slotPendingDelete?.let { target ->
         AlertDialog(
-            onDismissRequest = { showNewGameConfirm = false },
+            onDismissRequest = { slotPendingDelete = null },
             containerColor = DeadBarColors.BgCard,
             title = {
-                Text(
-                    text = "Yeni Oyun Başlatılsın mı?",
-                    color = DeadBarColors.BloodRed,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Slot ${target.slotIndex + 1} Silinsin mi?", color = DeadBarColors.BloodRed, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             },
             text = {
-                Text(
-                    text = "Mevcut ekibin (${state.squadName}) ve tüm ilerlemen sıfırlanacak. Emin misin?",
-                    color = DeadBarColors.TextSecondary
-                )
+                Text("${target.squadName} kaydı kalıcı olarak silinecek. Diğer slotlar etkilenmez.", color = DeadBarColors.TextSecondary)
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showNewGameConfirm = false
-                        onNewGame()
+                        onDeleteSlot(target.slotIndex)
+                        slotPendingDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.BloodRed)
                 ) {
-                    Text("EVET, SIFIRLA", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("SİL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNewGameConfirm = false }) {
-                    Text("Vazgeç", color = DeadBarColors.TextSecondary)
-                }
+                TextButton(onClick = { slotPendingDelete = null }) { Text("Vazgeç", color = DeadBarColors.TextSecondary) }
             }
         )
     }

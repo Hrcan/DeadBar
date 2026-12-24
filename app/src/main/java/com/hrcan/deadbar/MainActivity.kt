@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hrcan.deadbar.engine.GameViewModel
 import com.hrcan.deadbar.model.GearItem
+import com.hrcan.deadbar.model.NumFmt
 import com.hrcan.deadbar.model.OfflineReport
 import com.hrcan.deadbar.ui.components.BattleStripSection
 import com.hrcan.deadbar.ui.screens.*
@@ -42,7 +43,7 @@ private enum class AppScreen {
 
 private enum class GameTab(val label: String, val icon: ImageVector) {
     SQUAD("Ekip", Icons.Default.Person),
-    INVENTORY("Çanta", Icons.Default.ShoppingCart),
+    INVENTORY("Depo", Icons.Default.ShoppingCart),
     WORKBENCH("Tezgah", Icons.Default.Build),
     PERKS("Yetenek", Icons.Default.Star),
     ZONES("Harita", Icons.Default.Place)
@@ -84,32 +85,38 @@ private fun DeadBarApp(
     onExitApp: () -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val slotSummaries by vm.slotSummaries.collectAsStateWithLifecycle()
     val offlineReport by vm.offlineReport.collectAsStateWithLifecycle()
     val lastOpenedItem by vm.lastOpenedItem.collectAsStateWithLifecycle()
+
     var screen by remember { mutableStateOf(AppScreen.MAIN_MENU) }
+    var targetNewSlot by remember { mutableIntStateOf(0) }
     var currentTab by remember { mutableStateOf(GameTab.SQUAD) }
+    var inspectedHeroId by remember { mutableStateOf<String?>(null) }
 
-    // If game was reset from inside Harita tab, move to Character Creation
-    LaunchedEffect(state.isCreated) {
-        if (!state.isCreated && screen == AppScreen.PLAYING) {
-            screen = AppScreen.CHARACTER_CREATION
-        }
-    }
-
-    // Only run live combat simulation while actively playing
     LaunchedEffect(screen) {
         vm.setSimulationActive(screen == AppScreen.PLAYING)
+        if (screen == AppScreen.MAIN_MENU) {
+            inspectedHeroId = null
+            vm.refreshSlotSummaries()
+        }
     }
 
     when (screen) {
         AppScreen.MAIN_MENU -> {
             MainMenuScreen(
-                state = state,
-                onContinue = { screen = AppScreen.PLAYING },
-                onNewGame = {
-                    vm.resetGame()
+                slots = slotSummaries,
+                onContinueSlot = { slot ->
+                    if (vm.loadSlot(slot)) {
+                        currentTab = GameTab.SQUAD
+                        screen = AppScreen.PLAYING
+                    }
+                },
+                onNewGameInSlot = { slot ->
+                    targetNewSlot = slot
                     screen = AppScreen.CHARACTER_CREATION
                 },
+                onDeleteSlot = { slot -> vm.deleteSlot(slot) },
                 onExit = onExitApp
             )
             return
@@ -118,7 +125,7 @@ private fun DeadBarApp(
             BackHandler { screen = AppScreen.MAIN_MENU }
             CharacterCreationScreen(
                 onStartGame = { squadName, heroName, heroClass, emblem ->
-                    vm.createSurvivor(squadName, heroName, heroClass, emblem)
+                    vm.createSurvivorInSlot(targetNewSlot, squadName, heroName, heroClass, emblem)
                     currentTab = GameTab.SQUAD
                     screen = AppScreen.PLAYING
                 }
@@ -126,7 +133,13 @@ private fun DeadBarApp(
             return
         }
         AppScreen.PLAYING -> {
-            BackHandler { screen = AppScreen.MAIN_MENU }
+            BackHandler {
+                if (inspectedHeroId != null) {
+                    inspectedHeroId = null
+                } else {
+                    screen = AppScreen.MAIN_MENU
+                }
+            }
         }
     }
 
@@ -138,10 +151,13 @@ private fun DeadBarApp(
                 tonalElevation = 0.dp
             ) {
                 GameTab.entries.forEach { tab ->
-                    val selected = tab == currentTab
+                    val selected = tab == currentTab && inspectedHeroId == null
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { currentTab = tab },
+                        onClick = {
+                            inspectedHeroId = null
+                            currentTab = tab
+                        },
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -156,11 +172,7 @@ private fun DeadBarApp(
                             }
                         },
                         label = {
-                            Text(
-                                text = tab.label,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp
-                            )
+                            Text(tab.label, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                         },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = DeadBarColors.Amber,
@@ -180,28 +192,40 @@ private fun DeadBarApp(
                 .statusBarsPadding()
                 .padding(bottom = paddingValues.calculateBottomPadding())
         ) {
-            // Persistent Live Taskbar Battle Strip at top while app is open
             BattleStripSection(
                 state = state,
                 onCollectCrate = { vm.collectGroundCrate(it) },
                 onCycleSpeed = { vm.cycleGameSpeed() },
                 onToggleCompact = { vm.toggleCompactStrip() },
-                onOpenCrateQuick = { currentTab = GameTab.INVENTORY }
+                onToggleSound = { vm.toggleSound() },
+                onOpenCrateQuick = {
+                    inspectedHeroId = null
+                    currentTab = GameTab.INVENTORY
+                }
             )
 
-            // Active Management Panel below
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .background(DeadBarColors.BgDeep)
             ) {
-                when (currentTab) {
-                    GameTab.SQUAD -> SquadTab(state, vm)
-                    GameTab.INVENTORY -> InventoryTab(state, vm)
-                    GameTab.WORKBENCH -> WorkbenchTab(state, vm)
-                    GameTab.PERKS -> PerksTab(state, vm)
-                    GameTab.ZONES -> ZonesTab(state, vm, onOpenMainMenu = { screen = AppScreen.MAIN_MENU })
+                val heroDetailId = inspectedHeroId
+                if (heroDetailId != null) {
+                    CharacterDetailScreen(
+                        heroId = heroDetailId,
+                        state = state,
+                        vm = vm,
+                        onBack = { inspectedHeroId = null }
+                    )
+                } else {
+                    when (currentTab) {
+                        GameTab.SQUAD -> SquadTab(state, vm, onOpenHero = { inspectedHeroId = it })
+                        GameTab.INVENTORY -> InventoryTab(state, vm)
+                        GameTab.WORKBENCH -> WorkbenchTab(state, vm)
+                        GameTab.PERKS -> PerksTab(state, vm)
+                        GameTab.ZONES -> ZonesTab(state, vm, onOpenMainMenu = { screen = AppScreen.MAIN_MENU })
+                    }
                 }
             }
         }
@@ -225,34 +249,18 @@ private fun OfflineReportDialog(report: OfflineReport, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DeadBarColors.BgCard,
-        title = {
-            Text(
-                text = "YOKLUĞUNDA NELER OLDU?",
-                color = DeadBarColors.Amber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-        },
+        title = { Text("YOKLUĞUNDA NELER OLDU?", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Ekibin $timeStr boyunca zombilere karşı savaşmaya devam etti:",
-                    color = DeadBarColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-                ReportRow("Temizlenen Zombi", "${report.zombiesKilled}", DeadBarColors.BloodRed)
-                ReportRow("Kazanılan Hurda", "+${report.scrapEarned}", DeadBarColors.Amber)
-                ReportRow("Kazanılan XP", "+${report.xpEarned}", DeadBarColors.TacticalCyan)
+                Text("Ekibin $timeStr boyunca zombilere karşı savaşmaya devam etti:", color = DeadBarColors.TextSecondary, fontSize = 12.sp)
+                ReportRow("Temizlenen Zombi", NumFmt.short(report.zombiesKilled), DeadBarColors.BloodRed)
+                ReportRow("Kazanılan Hurda", "+${NumFmt.short(report.scrapEarned)}", DeadBarColors.Amber)
+                ReportRow("Kazanılan XP", "+${NumFmt.short(report.xpEarned)}", DeadBarColors.TacticalCyan)
                 ReportRow("İkmal Sandığı", "+${report.cratesEarned} 📦", DeadBarColors.ToxicGreen)
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.Amber, contentColor = Color.Black)
-            ) {
+            Button(onClick = onDismiss, shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.Amber, contentColor = Color.Black)) {
                 Text("TOPLA & DEVAM ET", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             }
         }
@@ -261,11 +269,7 @@ private fun OfflineReportDialog(report: OfflineReport, onDismiss: () -> Unit) {
 
 @Composable
 private fun ReportRow(label: String, value: String, color: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = DeadBarColors.TextPrimary, fontSize = 13.sp)
         Text(value, color = color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
@@ -276,37 +280,17 @@ private fun LootRevealDialog(item: GearItem, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DeadBarColors.BgCard,
-        title = {
-            Text(
-                text = "${item.rarity.titleTr.uppercase()} EKİPMAN!",
-                color = item.rarity.color,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-        },
+        title = { Text("${item.rarity.titleTr.uppercase()} EKİPMAN!", color = item.rarity.color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = item.name,
-                    color = DeadBarColors.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-                Text("Tür: ${item.slot.titleTr}", color = DeadBarColors.TextSecondary, fontSize = 12.sp)
-                if (item.effectiveAtk > 0) Text("+${item.effectiveAtk} Hasar", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace)
-                if (item.effectiveHp > 0) Text("+${item.effectiveHp} Can", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace)
-                if (item.effectiveArmor > 0) Text("+${item.effectiveArmor} Zırh", color = DeadBarColors.TacticalCyan, fontFamily = FontFamily.Monospace)
-                if (item.effectiveCrit > 0) Text("+${item.effectiveCrit}% Kritik", color = DeadBarColors.RustOrange, fontFamily = FontFamily.Monospace)
+                Text(item.name, color = DeadBarColors.TextPrimary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Slot: ${item.slot.titleTr}", color = DeadBarColors.TextSecondary, fontSize = 12.sp)
+                Text(formatGearStats(item), color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = item.rarity.color, contentColor = Color.Black)
-            ) {
-                Text("ÇANTAYA AL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = item.rarity.color, contentColor = Color.Black)) {
+                Text("DEPOYA AL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             }
         }
     )

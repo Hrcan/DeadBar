@@ -2,6 +2,22 @@ package com.hrcan.deadbar.model
 
 import androidx.compose.ui.graphics.Color
 import com.hrcan.deadbar.ui.theme.DeadBarColors
+import java.util.Locale
+
+object NumFmt {
+    fun short(value: Long): String {
+        val abs = kotlin.math.abs(value)
+        val sign = if (value < 0) "-" else ""
+        return when {
+            abs >= 1_000_000_000L -> String.format(Locale.US, "%s%.2fB", sign, abs / 1_000_000_000.0)
+            abs >= 1_000_000L -> String.format(Locale.US, "%s%.2fM", sign, abs / 1_000_000.0)
+            abs >= 10_000L -> String.format(Locale.US, "%s%.1fK", sign, abs / 1_000.0)
+            else -> value.toString()
+        }
+    }
+
+    fun short(value: Int): String = short(value.toLong())
+}
 
 enum class HeroClass(
     val titleTr: String,
@@ -10,7 +26,7 @@ enum class HeroClass(
     val baseHp: Int,
     val baseAtk: Int,
     val baseArmor: Int,
-    val baseCrit: Int, // percentage 0..100
+    val baseCrit: Int,
     val attacksPerSec: Float,
     val skill1Name: String,
     val skill1Desc: String,
@@ -24,9 +40,9 @@ enum class HeroClass(
         titleTr = "Asker",
         roleTr = "Ön Saf Tank",
         loreTr = "Eski Chernarus piyadesi. Ağır zırhı ve pompalısıyla sürüyü önde tutar.",
-        baseHp = 180,
-        baseAtk = 18,
-        baseArmor = 12,
+        baseHp = 185,
+        baseAtk = 19,
+        baseArmor = 13,
         baseCrit = 10,
         attacksPerSec = 1.0f,
         skill1Name = "Taktik Barikat",
@@ -41,16 +57,16 @@ enum class HeroClass(
         titleTr = "Keskin Nişancı",
         roleTr = "Kritik Hasar (DPS)",
         loreTr = "Ghillie peleriniyle ormandan avlanır. Tek atışta baş düşmanları indirir.",
-        baseHp = 110,
-        baseAtk = 30,
-        baseArmor = 4,
+        baseHp = 115,
+        baseAtk = 31,
+        baseArmor = 5,
         baseCrit = 28,
         attacksPerSec = 1.15f,
         skill1Name = "Kafadan Vuruş",
         skill1Desc = "En öndeki hedefe garantili 2.6x kritik atış yapar.",
         skill1Cooldown = 5.5f,
         skill2Name = "Delici Mermi",
-        skill2Desc = "Sıradaki tüm zombileri delip %150 hasar vurur.",
+        skill2Desc = "Sıradaki tüm zombileri delip %155 hasar vurur.",
         skill2Cooldown = 7.5f,
         accentColor = DeadBarColors.Amber
     ),
@@ -58,9 +74,9 @@ enum class HeroClass(
         titleTr = "Sıhhiye",
         roleTr = "İyileştirme & Destek",
         loreTr = "Saha doktoru. Ekibi ayakta tutar ve adrenalinle saldırı gücünü katlar.",
-        baseHp = 135,
-        baseAtk = 15,
-        baseArmor = 7,
+        baseHp = 140,
+        baseAtk = 16,
+        baseArmor = 8,
         baseCrit = 12,
         attacksPerSec = 1.25f,
         skill1Name = "İlk Yardım Kiti",
@@ -75,16 +91,16 @@ enum class HeroClass(
         titleTr = "Mühendis",
         roleTr = "Alan Hasarı & Hurda",
         loreTr = "Atölye ustası. Molotof ve hurda taretlerle kalabalık dalgaları eritir.",
-        baseHp = 130,
-        baseAtk = 22,
-        baseArmor = 8,
+        baseHp = 135,
+        baseAtk = 23,
+        baseArmor = 9,
         baseCrit = 15,
         attacksPerSec = 1.1f,
         skill1Name = "Molotof Kokteyli",
         skill1Desc = "Tüm düşmanlara %130 ateş hasarı verir ve yakar.",
         skill1Cooldown = 6.5f,
         skill2Name = "Hurda Taret",
-        skill2Desc = "4 hızlı seri atış yapar ve +%25 hurda düşürür.",
+        skill2Desc = "Hızlı taret atışı yapar ve ekstra hurda düşürür.",
         skill2Cooldown = 8.0f,
         accentColor = DeadBarColors.RustOrange
     )
@@ -118,10 +134,42 @@ enum class ItemRarity(
     }
 }
 
-enum class ItemSlot(val titleTr: String) {
+enum class ItemCategory(val titleTr: String) {
+    ALL("Tümü"),
     WEAPON("Silah"),
-    ARMOR("Zırh"),
-    ACCESSORY("Teçhizat")
+    GEAR("Giysi/Zırh"),
+    JEWELRY("Takı")
+}
+
+enum class ItemSlot(
+    val titleTr: String,
+    val shortTr: String,
+    val category: ItemCategory
+) {
+    WEAPON("Silah", "Silah", ItemCategory.WEAPON),
+    HELMET("Kask", "Kask", ItemCategory.GEAR),
+    ARMOR("Zırh", "Zırh", ItemCategory.GEAR),
+    GLOVES("Eldiven", "Eldiv.", ItemCategory.GEAR),
+    BOOTS("Bot", "Bot", ItemCategory.GEAR),
+    AMULET("Künye", "Künye", ItemCategory.JEWELRY),
+    RING("Yüzük", "Yüzük", ItemCategory.JEWELRY),
+    CHARM("Tılsım", "Tılsım", ItemCategory.JEWELRY);
+
+    companion object {
+        fun fromLegacyName(name: String): ItemSlot = when (name) {
+            "ACCESSORY" -> AMULET
+            else -> runCatching { valueOf(name) }.getOrDefault(WEAPON)
+        }
+    }
+}
+
+enum class WeaponModType(
+    val titleTr: String,
+    val bonusDesc: String
+) {
+    SCOPE("Taktik Dürbün", "+%12 Kritik Şansı"),
+    SUPPRESSOR("Susturucu", "+%20 Saldırı Hızı"),
+    EXTENDED_MAG("Uzatılmış Şarjör", "+%28 Silah Hasarı")
 }
 
 data class GearItem(
@@ -134,14 +182,27 @@ data class GearItem(
     val hpBonus: Int = 0,
     val armorBonus: Int = 0,
     val critBonus: Int = 0,
+    val lifestealPct: Int = 0,
+    val attackSpeedPct: Int = 0,
+    val scrapPct: Int = 0,
+    val weaponMod: WeaponModType? = null,
     val locked: Boolean = false
 ) {
     private val upgradeMult: Float get() = 1f + upgradeLevel * 0.14f
-    val effectiveAtk: Int get() = (atkBonus * upgradeMult).toInt()
+    private val modAtkMult: Float get() = if (weaponMod == WeaponModType.EXTENDED_MAG) 1.28f else 1f
+
+    val effectiveAtk: Int get() = (atkBonus * upgradeMult * modAtkMult).toInt()
     val effectiveHp: Int get() = (hpBonus * upgradeMult).toInt()
     val effectiveArmor: Int get() = (armorBonus * upgradeMult).toInt()
-    val effectiveCrit: Int get() = critBonus + (upgradeLevel / 3)
-    val powerScore: Int get() = effectiveAtk * 4 + effectiveHp / 3 + effectiveArmor * 5 + effectiveCrit * 3
+    val effectiveCrit: Int get() = critBonus + (upgradeLevel / 3) + (if (weaponMod == WeaponModType.SCOPE) 12 else 0)
+    val effectiveSpeedPct: Int get() = attackSpeedPct + (if (weaponMod == WeaponModType.SUPPRESSOR) 20 else 0)
+    val effectiveLifestealPct: Int get() = lifestealPct
+    val effectiveScrapPct: Int get() = scrapPct
+
+    val powerScore: Int
+        get() = effectiveAtk * 4 + effectiveHp / 3 + effectiveArmor * 5 +
+            effectiveCrit * 4 + effectiveSpeedPct * 3 + effectiveLifestealPct * 8 + effectiveScrapPct * 2
+
     val upgradeCost: Int get() = ((upgradeLevel + 1) * 40 * rarity.statMult).toInt()
     val scrapRefund: Int get() = rarity.scrapValue + upgradeLevel * 20
 }
@@ -159,9 +220,7 @@ data class HeroState(
     val critPts: Int = 0,
     val skill1Level: Int = 1,
     val skill2Level: Int = 1,
-    val weaponId: String? = null,
-    val armorId: String? = null,
-    val accessoryId: String? = null,
+    val equipped: Map<ItemSlot, String> = emptyMap(),
     val currentHp: Int = heroClass.baseHp,
     val attackTimer: Float = 0f,
     val skill1Timer: Float = 2f,
@@ -171,41 +230,51 @@ data class HeroState(
 ) {
     val xpToNext: Int get() = 50 + (level - 1) * 45 + (level - 1) * (level - 1) * 8
 
+    fun itemIn(slot: ItemSlot, items: Map<String, GearItem>): GearItem? = equipped[slot]?.let { items[it] }
+
+    private fun equippedItems(items: Map<String, GearItem>): List<GearItem> =
+        equipped.values.mapNotNull { items[it] }
+
     fun maxHp(items: Map<String, GearItem>, bonusPct: Float = 0f): Int {
-        val gear = (items[weaponId]?.effectiveHp ?: 0) +
-            (items[armorId]?.effectiveHp ?: 0) +
-            (items[accessoryId]?.effectiveHp ?: 0)
+        val gear = equippedItems(items).sumOf { it.effectiveHp }
         val base = heroClass.baseHp + (level - 1) * 22 + hpPts * 28 + gear
         return (base * (1f + bonusPct)).toInt()
     }
 
     fun atk(items: Map<String, GearItem>, bonusPct: Float = 0f): Int {
-        val gear = (items[weaponId]?.effectiveAtk ?: 0) +
-            (items[armorId]?.effectiveAtk ?: 0) +
-            (items[accessoryId]?.effectiveAtk ?: 0)
+        val gear = equippedItems(items).sumOf { it.effectiveAtk }
         val base = heroClass.baseAtk + (level - 1) * 4 + atkPts * 5 + gear
         return (base * (1f + bonusPct)).toInt()
     }
 
     fun armor(items: Map<String, GearItem>): Int {
-        val gear = (items[weaponId]?.effectiveArmor ?: 0) +
-            (items[armorId]?.effectiveArmor ?: 0) +
-            (items[accessoryId]?.effectiveArmor ?: 0)
+        val gear = equippedItems(items).sumOf { it.effectiveArmor }
         return heroClass.baseArmor + (level - 1) * 1 + armorPts * 3 + gear
     }
 
     fun critChance(items: Map<String, GearItem>, perkCritBonus: Int = 0): Int {
-        val gear = (items[weaponId]?.effectiveCrit ?: 0) +
-            (items[armorId]?.effectiveCrit ?: 0) +
-            (items[accessoryId]?.effectiveCrit ?: 0)
-        return (heroClass.baseCrit + critPts * 3 + gear + perkCritBonus).coerceAtMost(85)
+        val gear = equippedItems(items).sumOf { it.effectiveCrit }
+        return (heroClass.baseCrit + critPts * 3 + gear + perkCritBonus).coerceAtMost(90)
     }
+
+    fun attackSpeedMult(items: Map<String, GearItem>): Float {
+        val pct = equippedItems(items).sumOf { it.effectiveSpeedPct }
+        return 1f + pct / 100f
+    }
+
+    fun lifestealPct(items: Map<String, GearItem>): Int =
+        equippedItems(items).sumOf { it.effectiveLifestealPct }.coerceAtMost(35)
+
+    fun scrapBonusPct(items: Map<String, GearItem>): Float =
+        equippedItems(items).sumOf { it.effectiveScrapPct } / 100f
 }
 
 enum class EnemyKind(val titleTr: String) {
     WALKER("Yürüyen"),
     RUNNER("Koşucu"),
     HAZMAT("Karantina"),
+    SPITTER("Asit Tüküren"),
+    WOLF("Zombi Kurt"),
     BOSS("Bölge Bossu")
 }
 
@@ -213,7 +282,7 @@ data class EnemyEntity(
     val id: Long,
     val kind: EnemyKind,
     val name: String,
-    val x: Float, // 0.0 (left) .. 1.0 (right)
+    val x: Float,
     val maxHp: Int,
     val hp: Int,
     val damage: Int,
@@ -250,6 +319,16 @@ data class ProjectileFx(
     val isAoe: Boolean = false
 )
 
+data class ImpactParticle(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val color: Color,
+    val life: Float = 0.45f
+)
+
 enum class PerkType(
     val titleTr: String,
     val descTr: String,
@@ -257,63 +336,28 @@ enum class PerkType(
     val baseCost: Int,
     val costStep: Int
 ) {
-    SQUAD_SLOT_2(
-        "2. Ekip Slotu",
-        "Ekibine 2. hayatta kalanı almanı sağlar.",
-        1, 140, 0
-    ),
-    SQUAD_SLOT_3(
-        "3. Ekip Slotu",
-        "Tam 3 kişilik tam teşekküllü ekip kur.",
-        1, 850, 0
-    ),
-    SKILL_SLOT_2(
-        "2. Aktif Yetenek",
-        "Tüm kahramanların 2. özel yeteneğini açar.",
-        1, 360, 0
-    ),
-    AUTO_OPEN_CRATES(
-        "Otomatik Sandık",
-        "Yere düşen sandıkları otomatik toplar ve açar.",
-        1, 260, 0
-    ),
-    SPEED_UNLOCK(
-        "Hız Kontrolü",
-        "Sv1: 2x Hız, Sv2: 3x Hız modunu açar.",
-        2, 180, 480
-    ),
-    SCRAP_HUNTER(
-        "Hurda Avcısı",
-        "Her seviye +%20 daha fazla Hurda kazandırır.",
-        5, 100, 110
-    ),
-    COMBAT_TRAINING(
-        "Savaş Eğitimi",
-        "Her seviye tüm ekibe +%15 Hasar ve Can verir.",
-        5, 120, 130
-    ),
-    CRIT_MASTERY(
-        "Kritik Ustalığı",
-        "Her seviye +%4 Kritik Şansı kazandırır.",
-        5, 130, 140
-    ),
-    OFFLINE_CAMP(
-        "Gece Nöbeti",
-        "Arka planda/kapalıyken +%25 daha fazla kazanç.",
-        4, 150, 150
-    );
+    SQUAD_SLOT_2("2. Ekip Slotu", "Ekibine 2. hayatta kalanı almanı sağlar.", 1, 140, 0),
+    SQUAD_SLOT_3("3. Ekip Slotu", "Tam 3 kişilik tam teşekküllü ekip kur.", 1, 850, 0),
+    SKILL_SLOT_2("2. Aktif Yetenek", "Tüm kahramanların 2. özel yeteneğini açar.", 1, 360, 0),
+    AUTO_OPEN_CRATES("Otomatik Sandık", "Yere düşen sandıkları otomatik toplar ve açar.", 1, 260, 0),
+    SPEED_UNLOCK("Hız Kontrolü", "Sv1: 2x Hız, Sv2: 3x Hız modunu açar.", 2, 180, 480),
+    SCRAP_HUNTER("Hurda Avcısı", "Her seviye +%20 daha fazla Hurda kazandırır.", 5, 100, 110),
+    COMBAT_TRAINING("Savaş Eğitimi", "Her seviye tüm ekibe +%15 Hasar ve Can verir.", 5, 120, 130),
+    CRIT_MASTERY("Kritik Ustalığı", "Her seviye +%4 Kritik Şansı kazandırır.", 5, 130, 140),
+    OFFLINE_CAMP("Gece Nöbeti", "Arka planda/kapalıyken +%25 daha fazla kazanç.", 4, 150, 150);
 
     fun costForNext(currentLevel: Int): Int = baseCost + currentLevel * costStep
 }
 
 data class ZoneInfo(
-    val zoneIndex: Int, // 0, 1, 2
+    val zoneIndex: Int,
     val nameTr: String,
     val subtitleTr: String,
     val bossNameTr: String,
     val skyTop: Color,
     val skyBottom: Color,
-    val groundColor: Color
+    val groundColor: Color,
+    val accentFog: Color
 )
 
 object Zones {
@@ -323,61 +367,100 @@ object Zones {
             nameTr = "Bölge 1: Kıyı Kasabası",
             subtitleTr = "Elektro — Sisli sahil şeridi ve terk edilmiş bloklar",
             bossNameTr = "Elektro Kasabı",
-            skyTop = Color(0xFF172229),
-            skyBottom = Color(0xFF2F424A),
-            groundColor = Color(0xFF282E2B)
+            skyTop = Color(0xFF15222B),
+            skyBottom = Color(0xFF2D434D),
+            groundColor = Color(0xFF282E2B),
+            accentFog = Color(0x2ADCE6E0)
         ),
         ZoneInfo(
             zoneIndex = 1,
             nameTr = "Bölge 2: Karanlık Orman",
             subtitleTr = "Stary Sobor — Çam ormanları ve karantina noktası",
             bossNameTr = "Orman Dehşeti",
-            skyTop = Color(0xFF121C16),
-            skyBottom = Color(0xFF253B2B),
-            groundColor = Color(0xFF232B20)
+            skyTop = Color(0xFF0E1B14),
+            skyBottom = Color(0xFF1F3827),
+            groundColor = Color(0xFF212B1E),
+            accentFog = Color(0x2A78B88A)
         ),
         ZoneInfo(
             zoneIndex = 2,
             nameTr = "Bölge 3: Askeri Havaalanı",
             subtitleTr = "NWAF — Radar kulesi, bunker ve zırhlı sürüler",
             bossNameTr = "Zırhlı Komutan",
-            skyTop = Color(0xFF241316),
-            skyBottom = Color(0xFF422224),
-            groundColor = Color(0xFF2B2727)
+            skyTop = Color(0xFF241115),
+            skyBottom = Color(0xFF421F23),
+            groundColor = Color(0xFF2B2626),
+            accentFog = Color(0x28D95A5A)
+        ),
+        ZoneInfo(
+            zoneIndex = 3,
+            nameTr = "Bölge 4: Tisy Askeri Üssü",
+            subtitleTr = "Tisy — Radyoaktif sis, radar kubbesi ve zombi kurtlar",
+            bossNameTr = "Radyoaktif Dev",
+            skyTop = Color(0xFF1A2210),
+            skyBottom = Color(0xFF33421B),
+            groundColor = Color(0xFF282B1E),
+            accentFog = Color(0x30A8D94A)
+        ),
+        ZoneInfo(
+            zoneIndex = 4,
+            nameTr = "Bölge 5: Yeraltı Bunkeri",
+            subtitleTr = "Livonia Bunkeri — Acil durum ışıkları ve mutasyon merkezi",
+            bossNameTr = "Hasta Sıfır",
+            skyTop = Color(0xFF130F1D),
+            skyBottom = Color(0xFF2B1D3B),
+            groundColor = Color(0xFF24212B),
+            accentFog = Color(0x2CB86BFF)
         )
     )
 
     fun stageLabel(zone: Int, stage: Int): String = "${zone + 1}-${stage + 1}"
 }
 
+data class SaveSlotSummary(
+    val slotIndex: Int, // 0, 1, 2
+    val exists: Boolean,
+    val squadName: String = "",
+    val emblem: SquadEmblem = SquadEmblem.WOLF,
+    val zoneLabel: String = "",
+    val maxLevel: Int = 1,
+    val squadSize: Int = 0,
+    val totalKills: Int = 0,
+    val scrap: Long = 0L,
+    val prestigeMedals: Int = 0
+)
+
 data class OfflineReport(
     val elapsedSeconds: Long,
     val zombiesKilled: Int,
-    val scrapEarned: Int,
+    val scrapEarned: Long,
     val xpEarned: Int,
     val cratesEarned: Int
 )
 
 data class GameState(
+    val activeSlot: Int = 0,
     val isCreated: Boolean = false,
     val squadName: String = "",
     val emblem: SquadEmblem = SquadEmblem.WOLF,
-    val scrap: Int = 50,
+    val scrap: Long = 60L,
     val totalKills: Int = 0,
     val pendingCrates: Int = 0,
-    val currentZone: Int = 0, // 0..2
-    val currentStage: Int = 0, // 0..4 (stage 4 has boss at wave 5)
+    val prestigeMedals: Int = 0,
+    val soundEnabled: Boolean = true,
+    val currentZone: Int = 0, // 0..4
+    val currentStage: Int = 0, // 0..4
     val maxUnlockedZone: Int = 0,
     val maxUnlockedStage: Int = 0,
     val endlessMode: Boolean = false,
     val endlessWave: Int = 1,
-    val waveInStage: Int = 1, // 1..5
+    val waveInStage: Int = 1,
     val killsInWave: Int = 0,
     val killsNeededForWave: Int = 5,
     val autoAdvance: Boolean = true,
-    val gameSpeed: Int = 1, // 1, 2, 3
+    val gameSpeed: Int = 1,
     val compactStrip: Boolean = false,
-    val autoScrapRarity: ItemRarity? = null, // if set, auto-scrap <= this rarity
+    val autoScrapRarity: ItemRarity? = null,
     val squad: List<HeroState> = emptyList(),
     val inventory: List<GearItem> = emptyList(),
     val perks: Map<PerkType, Int> = emptyMap(),
@@ -385,11 +468,17 @@ data class GameState(
     val groundCrates: List<GroundCrate> = emptyList(),
     val floatingTexts: List<FloatingText> = emptyList(),
     val projectiles: List<ProjectileFx> = emptyList(),
+    val particles: List<ImpactParticle> = emptyList(),
     val adrenalineTimer: Float = 0f,
     val scrollOffset: Float = 0f,
     val animTick: Int = 0,
     val statusBanner: String? = null
 ) {
+    companion object {
+        const val MAX_INVENTORY_SIZE = 200
+        const val ITEMS_PER_PAGE = 50
+    }
+
     val maxSquadSlots: Int
         get() = 1 + (if ((perks[PerkType.SQUAD_SLOT_2] ?: 0) > 0) 1 else 0) +
             (if ((perks[PerkType.SQUAD_SLOT_3] ?: 0) > 0) 1 else 0)
@@ -397,14 +486,13 @@ data class GameState(
     val secondSkillUnlocked: Boolean get() = (perks[PerkType.SKILL_SLOT_2] ?: 0) > 0
     val autoOpenCrates: Boolean get() = (perks[PerkType.AUTO_OPEN_CRATES] ?: 0) > 0
     val maxAllowedSpeed: Int get() = 1 + (perks[PerkType.SPEED_UNLOCK] ?: 0)
-    val scrapBonusPct: Float get() = (perks[PerkType.SCRAP_HUNTER] ?: 0) * 0.20f
-    val combatBonusPct: Float get() = (perks[PerkType.COMBAT_TRAINING] ?: 0) * 0.15f
+    val prestigeMult: Float get() = 1f + prestigeMedals * 0.50f
+    val scrapBonusPct: Float get() = (perks[PerkType.SCRAP_HUNTER] ?: 0) * 0.20f + prestigeMedals * 0.50f
+    val combatBonusPct: Float get() = (perks[PerkType.COMBAT_TRAINING] ?: 0) * 0.15f + prestigeMedals * 0.50f
     val critBonusPct: Int get() = (perks[PerkType.CRIT_MASTERY] ?: 0) * 4
     val offlineBonusPct: Float get() = (perks[PerkType.OFFLINE_CAMP] ?: 0) * 0.25f
 
     fun itemMap(): Map<String, GearItem> = inventory.associateBy { it.id }
 
-    fun equippedItemIds(): Set<String> = squad.flatMap {
-        listOfNotNull(it.weaponId, it.armorId, it.accessoryId)
-    }.toSet()
+    fun equippedItemIds(): Set<String> = squad.flatMap { it.equipped.values }.toSet()
 }
