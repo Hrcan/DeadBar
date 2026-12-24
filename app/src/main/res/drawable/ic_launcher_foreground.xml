@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pixel-art skull/helmet emblem -->
+    <path
+        android:fillColor="#4E6642"
+        android:pathData="M36,30h36v14h-36z" />
+    <path
+        android:fillColor="#3A4F31"
+        android:pathData="M32,38h44v10h-44z" />
+    <path
+        android:fillColor="#D9C3A3"
+        android:pathData="M38,48h32v20h-32z" />
+    <path
+        android:fillColor="#111718"
+        android:pathData="M44,54h6v6h-6zM58,54h6v6h-6z" />
+    <path
+        android:fillColor="#D94444"
+        android:pathData="M46,56h2v2h-2zM60,56h2v2h-2z" />
+    <path
+        android:fillColor="#D4A359"
+        android:pathData="M34,72h40v6h-40z" />
+</vector>

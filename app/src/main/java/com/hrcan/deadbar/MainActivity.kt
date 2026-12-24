@@ -1,0 +1,264 @@
+package com.hrcan.deadbar
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hrcan.deadbar.engine.GameViewModel
+import com.hrcan.deadbar.model.GearItem
+import com.hrcan.deadbar.model.OfflineReport
+import com.hrcan.deadbar.ui.components.BattleStripSection
+import com.hrcan.deadbar.ui.screens.*
+import com.hrcan.deadbar.ui.theme.DeadBarColors
+import com.hrcan.deadbar.ui.theme.DeadBarTheme
+
+private enum class GameTab(val label: String, val icon: ImageVector) {
+    SQUAD("Ekip", Icons.Default.Person),
+    INVENTORY("Çanta", Icons.Default.ShoppingCart),
+    WORKBENCH("Tezgah", Icons.Default.Build),
+    PERKS("Yetenek", Icons.Default.Star),
+    ZONES("Harita", Icons.Default.Place)
+}
+
+class MainActivity : ComponentActivity() {
+    private val vm: GameViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            DeadBarTheme {
+                DeadBarApp(vm = vm)
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        vm.onAppPaused()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onAppResumed()
+    }
+}
+
+@Composable
+private fun DeadBarApp(vm: GameViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val offlineReport by vm.offlineReport.collectAsStateWithLifecycle()
+    val lastOpenedItem by vm.lastOpenedItem.collectAsStateWithLifecycle()
+    var currentTab by remember { mutableStateOf(GameTab.SQUAD) }
+
+    if (!state.isCreated) {
+        CharacterCreationScreen(
+            onStartGame = { squadName, heroName, heroClass, emblem ->
+                vm.createSurvivor(squadName, heroName, heroClass, emblem)
+            }
+        )
+        return
+    }
+
+    Scaffold(
+        containerColor = DeadBarColors.BgDeep,
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color(0xFF101618),
+                tonalElevation = 0.dp
+            ) {
+                GameTab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { currentTab = tab },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (tab == GameTab.INVENTORY && state.pendingCrates > 0) {
+                                        Badge(containerColor = DeadBarColors.RustOrange) {
+                                            Text("${state.pendingCrates}", fontSize = 9.sp)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(tab.icon, contentDescription = tab.label)
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = DeadBarColors.Amber,
+                            selectedTextColor = DeadBarColors.Amber,
+                            indicatorColor = DeadBarColors.BgCardElevated,
+                            unselectedIconColor = DeadBarColors.TextSecondary,
+                            unselectedTextColor = DeadBarColors.TextSecondary
+                        )
+                    )
+                }
+            }
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(bottom = paddingValues.calculateBottomPadding())
+        ) {
+            // Persistent Live Taskbar Battle Strip at top while app is open
+            BattleStripSection(
+                state = state,
+                onCollectCrate = { vm.collectGroundCrate(it) },
+                onCycleSpeed = { vm.cycleGameSpeed() },
+                onToggleCompact = { vm.toggleCompactStrip() },
+                onOpenCrateQuick = { currentTab = GameTab.INVENTORY }
+            )
+
+            // Active Management Panel below
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(DeadBarColors.BgDeep)
+            ) {
+                when (currentTab) {
+                    GameTab.SQUAD -> SquadTab(state, vm)
+                    GameTab.INVENTORY -> InventoryTab(state, vm)
+                    GameTab.WORKBENCH -> WorkbenchTab(state, vm)
+                    GameTab.PERKS -> PerksTab(state, vm)
+                    GameTab.ZONES -> ZonesTab(state, vm)
+                }
+            }
+        }
+    }
+
+    offlineReport?.let { report ->
+        OfflineReportDialog(report = report, onDismiss = { vm.dismissOfflineReport() })
+    }
+
+    lastOpenedItem?.let { item ->
+        LootRevealDialog(item = item, onDismiss = { vm.dismissOpenedItem() })
+    }
+}
+
+@Composable
+private fun OfflineReportDialog(report: OfflineReport, onDismiss: () -> Unit) {
+    val mins = report.elapsedSeconds / 60
+    val secs = report.elapsedSeconds % 60
+    val timeStr = if (mins > 0) "${mins} dk ${secs} sn" else "${secs} sn"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DeadBarColors.BgCard,
+        title = {
+            Text(
+                text = "YOKLUĞUNDA NELER OLDU?",
+                color = DeadBarColors.Amber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Ekibin $timeStr boyunca zombilere karşı savaşmaya devam etti:",
+                    color = DeadBarColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+                ReportRow("Temizlenen Zombi", "${report.zombiesKilled}", DeadBarColors.BloodRed)
+                ReportRow("Kazanılan Hurda", "+${report.scrapEarned}", DeadBarColors.Amber)
+                ReportRow("Kazanılan XP", "+${report.xpEarned}", DeadBarColors.TacticalCyan)
+                ReportRow("İkmal Sandığı", "+${report.cratesEarned} 📦", DeadBarColors.ToxicGreen)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DeadBarColors.Amber, contentColor = Color.Black)
+            ) {
+                Text("TOPLA & DEVAM ET", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ReportRow(label: String, value: String, color: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = DeadBarColors.TextPrimary, fontSize = 13.sp)
+        Text(value, color = color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun LootRevealDialog(item: GearItem, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DeadBarColors.BgCard,
+        title = {
+            Text(
+                text = "${item.rarity.titleTr.uppercase()} EKİPMAN!",
+                color = item.rarity.color,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = item.name,
+                    color = DeadBarColors.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                Text("Tür: ${item.slot.titleTr}", color = DeadBarColors.TextSecondary, fontSize = 12.sp)
+                if (item.effectiveAtk > 0) Text("+${item.effectiveAtk} Hasar", color = DeadBarColors.Amber, fontFamily = FontFamily.Monospace)
+                if (item.effectiveHp > 0) Text("+${item.effectiveHp} Can", color = DeadBarColors.ToxicGreen, fontFamily = FontFamily.Monospace)
+                if (item.effectiveArmor > 0) Text("+${item.effectiveArmor} Zırh", color = DeadBarColors.TacticalCyan, fontFamily = FontFamily.Monospace)
+                if (item.effectiveCrit > 0) Text("+${item.effectiveCrit}% Kritik", color = DeadBarColors.RustOrange, fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = item.rarity.color, contentColor = Color.Black)
+            ) {
+                Text("ÇANTAYA AL", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
